@@ -1,0 +1,94 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 220 20% 97%;
+    --foreground: 222 20% 12%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 222 20% 12%;
+
+    --primary: 206 100% 45%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 220 15% 92%;
+    --secondary-foreground: 222 20% 12%;
+
+    --muted: 220 15% 93%;
+    --muted-foreground: 220 10% 45%;
+
+    --accent: 206 100% 45%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 4 78% 52%;
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 142 71% 38%;
+    --success-foreground: 0 0% 100%;
+
+    --warning: 38 92% 50%;
+    --warning-foreground: 24 10% 10%;
+
+    --border: 220 15% 88%;
+    --input: 220 15% 88%;
+    --ring: 206 100% 45%;
+
+    --radius: 12px;
+  }
+
+  .dark {
+    --background: 222 25% 8%;
+    --foreground: 210 15% 92%;
+
+    --card: 222 22% 11%;
+    --card-foreground: 210 15% 92%;
+
+    --primary: 206 100% 58%;
+    --primary-foreground: 222 25% 8%;
+
+    --secondary: 222 18% 16%;
+    --secondary-foreground: 210 15% 92%;
+
+    --muted: 222 18% 15%;
+    --muted-foreground: 218 10% 62%;
+
+    --accent: 206 100% 58%;
+    --accent-foreground: 222 25% 8%;
+
+    --destructive: 4 84% 60%;
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 142 66% 45%;
+    --success-foreground: 222 25% 8%;
+
+    --warning: 38 92% 55%;
+    --warning-foreground: 24 10% 10%;
+
+    --border: 222 18% 18%;
+    --input: 222 18% 18%;
+    --ring: 206 100% 58%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+}
+
+@layer utilities {
+  .glass {
+    @apply bg-card/70 backdrop-blur-xl border border-border/60;
+  }
+  .glass-strong {
+    @apply bg-card/85 backdrop-blur-2xl border border-border/60;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
