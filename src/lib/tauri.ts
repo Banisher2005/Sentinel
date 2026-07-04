@@ -1,5 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { DashboardSummary, SystemMetrics } from "@/types/system";
+import type {
+  AdvancedUninstallOptions,
+  AdvancedUninstallReport,
+  DashboardSummary,
+  DeleteLeftoversReport,
+  InstalledApp,
+  LeftoverItem,
+  SystemMetrics,
+} from "@/types/system";
 
 /**
  * Central place for every Tauri command invocation used by the frontend.
@@ -10,6 +18,22 @@ import type { DashboardSummary, SystemMetrics } from "@/types/system";
 export const commands = {
   getSystemMetrics: () => invoke<SystemMetrics>("get_system_metrics"),
   getDashboardSummary: () => invoke<DashboardSummary>("get_dashboard_summary"),
+
+  getInstalledApps: () => invoke<InstalledApp[]>("get_installed_apps"),
+  scanInstalledApps: () => invoke<InstalledApp[]>("scan_installed_apps"),
+  launchApp: (appId: number) => invoke<void>("launch_app", { appId }),
+  openAppFolder: (appId: number) => invoke<void>("open_app_folder", { appId }),
+  openAppRegistry: (appId: number) => invoke<void>("open_app_registry", { appId }),
+  uninstallApp: (appId: number) => invoke<void>("uninstall_app", { appId }),
+  advancedUninstallApp: (appId: number, options: AdvancedUninstallOptions) =>
+    invoke<AdvancedUninstallReport>("advanced_uninstall_app", { appId, options }),
+  createRestorePoint: (description: string) =>
+    invoke<boolean>("create_restore_point_cmd", { description }),
+
+  getLeftovers: () => invoke<LeftoverItem[]>("get_leftovers"),
+  scanLeftovers: () => invoke<LeftoverItem[]>("scan_leftovers"),
+  deleteLeftoverItems: (ids: number[]) =>
+    invoke<DeleteLeftoversReport>("delete_leftover_items", { ids }),
 };
 
 export class CommandError extends Error {

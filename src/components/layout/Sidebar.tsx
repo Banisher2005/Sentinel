@@ -34,7 +34,7 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", path: "/", icon: LayoutDashboard, implemented: true },
-  { label: "Installed Apps", path: "/apps", icon: AppWindow, implemented: false },
+  { label: "Installed Apps", path: "/apps", icon: AppWindow, implemented: true },
   { label: "Microsoft Store Apps", path: "/store-apps", icon: Store, implemented: false },
   { label: "Portable Apps", path: "/portable-apps", icon: PackageOpen, implemented: false },
   { label: "Startup", path: "/startup", icon: Rocket, implemented: false },
@@ -42,7 +42,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Drivers", path: "/drivers", icon: HardDriveDownload, implemented: false },
   { label: "Scheduled Tasks", path: "/tasks", icon: CalendarClock, implemented: false },
   { label: "Registry", path: "/registry", icon: BookMarked, implemented: false },
-  { label: "Leftovers", path: "/leftovers", icon: Trash2, implemented: false },
+  { label: "Leftovers", path: "/leftovers", icon: Trash2, implemented: true },
   { label: "Bloatware", path: "/bloatware", icon: PackageMinus, implemented: false },
   { label: "Junk Cleaner", path: "/junk", icon: Sparkles, implemented: false },
   { label: "Developer Cleanup", path: "/dev-cleanup", icon: Code2, implemented: false },

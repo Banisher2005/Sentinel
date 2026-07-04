@@ -28,6 +28,17 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::system::get_system_metrics,
             commands::system::get_dashboard_summary,
+            commands::apps::scan_installed_apps,
+            commands::apps::get_installed_apps,
+            commands::apps::launch_app,
+            commands::apps::open_app_folder,
+            commands::apps::open_app_registry,
+            commands::apps::uninstall_app,
+            commands::apps::advanced_uninstall_app,
+            commands::restore::create_restore_point_cmd,
+            commands::leftovers::scan_leftovers,
+            commands::leftovers::get_leftovers,
+            commands::leftovers::delete_leftover_items,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Sentinel");

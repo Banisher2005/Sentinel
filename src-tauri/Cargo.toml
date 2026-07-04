@@ -22,6 +22,7 @@ anyhow = "1"
 thiserror = "1"
 chrono = { version = "0.4", features = ["serde"] }
 dirs = "5"
+walkdir = "2"
 
 # System metrics (CPU, RAM, disks, OS info) — real cross-platform crate,
 # on Windows it reads via NtQuerySystemInformation / PDH / WMI internally.
@@ -51,6 +52,12 @@ windows = { version = "0.58", features = [
     "Win32_Security",
     "Win32_UI_Shell",
 ] }
+
+# Ergonomic, well-established safe wrapper over the same Win32 registry
+# calls (RegOpenKeyExW / RegQueryValueExW / RegEnumKeyExW under the hood).
+# Used instead of hand-rolled FFI in commands::apps, which is almost
+# entirely registry reads.
+winreg = "0.52"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]
