@@ -6,6 +6,7 @@ import type {
   DeleteLeftoversReport,
   InstalledApp,
   LeftoverItem,
+  StartupItem,
   SystemMetrics,
 } from "@/types/system";
 
@@ -34,6 +35,11 @@ export const commands = {
   scanLeftovers: () => invoke<LeftoverItem[]>("scan_leftovers"),
   deleteLeftoverItems: (ids: number[]) =>
     invoke<DeleteLeftoversReport>("delete_leftover_items", { ids }),
+
+  getStartupItems: () => invoke<StartupItem[]>("get_startup_items"),
+  scanStartupItems: () => invoke<StartupItem[]>("scan_startup_items"),
+  toggleStartupItem: (id: number) => invoke<StartupItem>("toggle_startup_item", { id }),
+  deleteStartupItem: (id: number) => invoke<void>("delete_startup_item", { id }),
 };
 
 export class CommandError extends Error {

@@ -88,6 +88,17 @@ export interface DeleteLeftoversReport {
   failed: string[];
 }
 
+export interface StartupItem {
+  id: number;
+  name: string;
+  command: string | null;
+  location_type: "registry_run" | "run_once" | "startup_folder" | "service";
+  location_path: string;
+  enabled: boolean;
+  impact_score: number | null;
+  last_seen_at: string;
+}
+
 export interface DashboardSummary {
   metrics: SystemMetrics;
   health: HealthScoreBreakdown;

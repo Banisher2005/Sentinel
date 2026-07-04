@@ -39,6 +39,10 @@ pub fn run() {
             commands::leftovers::scan_leftovers,
             commands::leftovers::get_leftovers,
             commands::leftovers::delete_leftover_items,
+            commands::startup::scan_startup_items,
+            commands::startup::get_startup_items,
+            commands::startup::toggle_startup_item,
+            commands::startup::delete_startup_item,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Sentinel");

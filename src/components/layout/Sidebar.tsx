@@ -37,7 +37,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Installed Apps", path: "/apps", icon: AppWindow, implemented: true },
   { label: "Microsoft Store Apps", path: "/store-apps", icon: Store, implemented: false },
   { label: "Portable Apps", path: "/portable-apps", icon: PackageOpen, implemented: false },
-  { label: "Startup", path: "/startup", icon: Rocket, implemented: false },
+  { label: "Startup", path: "/startup", icon: Rocket, implemented: true },
   { label: "Services", path: "/services", icon: Cog, implemented: false },
   { label: "Drivers", path: "/drivers", icon: HardDriveDownload, implemented: false },
   { label: "Scheduled Tasks", path: "/tasks", icon: CalendarClock, implemented: false },
