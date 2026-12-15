@@ -1,0 +1,488 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { InstalledApps } from "@/pages/InstalledApps";
+import { commands } from "@/lib/tauri";
+import type { AdvancedUninstallReport, InstalledApp } from "@/types/system";
+
+vi.mock("@/lib/tauri", () => ({
+  commands: {
+    getInstalledApps: vi.fn(),
+    scanInstalledApps: vi.fn(),
+    launchApp: vi.fn(),
+    modifyApp: vi.fn(),
+    openAppFolder: vi.fn(),
+    openAppRegistry: vi.fn(),
+    uninstallApp: vi.fn(),
+    advancedUninstallApp: vi.fn(),
+  },
+}));
+
+const mockedCommands = vi.mocked(commands);
+
+function makeApp(overrides: Partial<InstalledApp> & Pick<InstalledApp, "id" | "name">): InstalledApp {
+  return {
+    version: "1.0.0",
+    publisher: "Acme Corp",
+    install_date: "20250115",
+    install_size_bytes: 1024 * 1024 * 100,
+    architecture: "x64",
+    install_path: `C:\\Program Files\\${overrides.name}`,
+    registry_path: `HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\${overrides.name}`,
+    executable_path: null,
+    uninstall_string: `"C:\\Program Files\\${overrides.name}\\uninstall.exe"`,
+    quiet_uninstall_string: null,
+    modify_path: null,
+    icon_path: null,
+    source: "registry",
+    is_system_component: false,
+    first_seen_at: "2025-01-15T10:00:00Z",
+    last_seen_at: "2025-01-15T10:00:00Z",
+    ...overrides,
+  };
+}
+
+const SAMPLE_APPS: InstalledApp[] = [
+  makeApp({
+    id: 1,
+    name: "Mozilla Firefox",
+    publisher: "Mozilla",
+    version: "132.0",
+    install_size_bytes: 512 * 1024 * 1024,
+    install_path: "C:\\Program Files\\Mozilla Firefox",
+    registry_path: "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Mozilla Firefox",
+    modify_path: "\"C:\\Program Files\\Mozilla Firefox\\uninstall\\helper.exe\" /Modify",
+    source: "registry",
+  }),
+  makeApp({
+    id: 2,
+    name: "7-Zip MSI",
+    publisher: "Igor Pavlov",
+    version: "24.08",
+    install_size_bytes: 16 * 1024 * 1024,
+    install_path: "C:\\Program Files\\7-Zip",
+    registry_path: "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{23170F69-40C1-2702-2408-000001000000}",
+    source: "msi",
+  }),
+  makeApp({
+    id: 3,
+    name: "Windows Terminal",
+    publisher: "Microsoft Corporation",
+    version: "1.21.0",
+    install_size_bytes: 64 * 1024 * 1024,
+    install_path: "C:\\Program Files\\WindowsApps\\Microsoft.WindowsTerminal",
+    registry_path: "store://Microsoft.WindowsTerminal",
+    source: "store",
+  }),
+  makeApp({
+    id: 4,
+    name: "Git",
+    publisher: "The Git Development Community",
+    version: "2.47.0",
+    install_size_bytes: 400 * 1024 * 1024,
+    install_path: "C:\\Program Files\\Git",
+    registry_path: "winget://Git.Git",
+    source: "winget",
+  }),
+  makeApp({
+    id: 5,
+    name: "Rufus Portable",
+    publisher: "Akeo Consulting",
+    version: "4.6",
+    install_size_bytes: 32 * 1024 * 1024,
+    install_path: null,
+    executable_path: "C:\\PortableApps\\Rufus\\rufus.exe",
+    registry_path: "portable://C:\\PortableApps\\Rufus\\rufus.exe",
+    source: "portable",
+  }),
+  makeApp({
+    id: 6,
+    name: "Microsoft Visual C++ Redistributable",
+    publisher: "Microsoft Corporation",
+    version: "14.40",
+    install_size_bytes: 24 * 1024 * 1024,
+    install_path: null,
+    executable_path: null,
+    registry_path: "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\VC_Redist",
+    source: "registry",
+    is_system_component: true,
+  }),
+];
+
+function LocationProbe({ routeName }: { routeName: string }) {
+  const location = useLocation();
+  return (
+    <div data-testid="location-probe" data-route={routeName}>
+      {`${location.pathname}${location.search}`}
+    </div>
+  );
+}
+
+function renderInstalledApps() {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+    },
+  });
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={["/apps"]}>
+        <Routes>
+          <Route path="/apps" element={<InstalledApps />} />
+          <Route path="/explorer" element={<LocationProbe routeName="explorer" />} />
+          <Route path="/registry" element={<LocationProbe routeName="registry" />} />
+          <Route path="/leftovers" element={<LocationProbe routeName="leftovers" />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+}
+
+describe("InstalledApps", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockedCommands.getInstalledApps.mockResolvedValue(SAMPLE_APPS);
+    mockedCommands.scanInstalledApps.mockResolvedValue(SAMPLE_APPS);
+    mockedCommands.launchApp.mockResolvedValue(undefined);
+    mockedCommands.modifyApp.mockResolvedValue(undefined);
+    mockedCommands.openAppFolder.mockResolvedValue(undefined);
+  });
+
+  it("renders discovery summary strip, source badges, sizes, and hides system components initially", async () => {
+    renderInstalledApps();
+
+    expect(await screen.findByText("Mozilla Firefox")).toBeInTheDocument();
+
+    // Summary strip metrics
+    expect(screen.getByText("Total Discovered")).toBeInTheDocument();
+    expect(screen.getByText("1.0 GB")).toBeInTheDocument(); // 512 + 16 + 64 + 400 + 32 + 24 = 1048 MB = 1.0 GB
+    expect(screen.getByText("Hidden / System")).toBeInTheDocument();
+    expect(screen.getByText("Store 1 · WinGet 1 · Portable 1")).toBeInTheDocument();
+
+    // Hidden system component is excluded initially
+    expect(screen.queryByText("Microsoft Visual C++ Redistributable")).not.toBeInTheDocument();
+
+    // Visible apps display truncated monospace install paths and sizes
+    expect(screen.getByText("C:\\Program Files\\Mozilla Firefox")).toBeInTheDocument();
+    expect(screen.getByText(/512\.0 MB/)).toBeInTheDocument();
+  });
+
+  it("filters by source pills with per-source counts and supports search + sort", async () => {
+    renderInstalledApps();
+    await screen.findByText("Mozilla Firefox");
+
+    const filterGroup = screen.getByRole("group", { name: "Filter apps by discovery source" });
+    expect(within(filterGroup).getByRole("button", { name: /All\s*5/i })).toBeInTheDocument();
+    expect(within(filterGroup).getByRole("button", { name: /Registry\s*1/i })).toBeInTheDocument();
+    expect(within(filterGroup).getByRole("button", { name: /MSI\s*1/i })).toBeInTheDocument();
+    expect(within(filterGroup).getByRole("button", { name: /Store\s*1/i })).toBeInTheDocument();
+    expect(within(filterGroup).getByRole("button", { name: /WinGet\s*1/i })).toBeInTheDocument();
+    expect(within(filterGroup).getByRole("button", { name: /Portable\s*1/i })).toBeInTheDocument();
+
+    // Click Store filter pill
+    fireEvent.click(within(filterGroup).getByRole("button", { name: /Store/i }));
+    expect(screen.getByText("Windows Terminal")).toBeInTheDocument();
+    expect(screen.queryByText("Mozilla Firefox")).not.toBeInTheDocument();
+    expect(screen.queryByText("Git")).not.toBeInTheDocument();
+
+    // Click Portable filter pill
+    fireEvent.click(within(filterGroup).getByRole("button", { name: /Portable/i }));
+    expect(screen.getByText("Rufus Portable")).toBeInTheDocument();
+    expect(screen.queryByText("Windows Terminal")).not.toBeInTheDocument();
+
+    // Back to All
+    fireEvent.click(within(filterGroup).getByRole("button", { name: /All/i }));
+    expect(screen.getByText("Mozilla Firefox")).toBeInTheDocument();
+    expect(screen.getByText("Git")).toBeInTheDocument();
+
+    // Search by install_path
+    const searchInput = screen.getByLabelText("Search installed apps");
+    fireEvent.change(searchInput, { target: { value: "WindowsApps" } });
+    expect(screen.getByText("Windows Terminal")).toBeInTheDocument();
+    expect(screen.queryByText("Mozilla Firefox")).not.toBeInTheDocument();
+
+    // Clear search
+    fireEvent.click(screen.getByLabelText("Clear search"));
+    expect(screen.getByText("Mozilla Firefox")).toBeInTheDocument();
+
+    // Sort by source (msi, portable, registry, store, winget)
+    const sortSelect = screen.getByLabelText("Sort apps by");
+    fireEvent.change(sortSelect, { target: { value: "source" } });
+    const titles = screen
+      .getAllByText(/^(7-Zip MSI|Rufus Portable|Mozilla Firefox|Windows Terminal|Git)$/)
+      .map((el) => el.textContent);
+    expect(titles).toEqual([
+      "7-Zip MSI",
+      "Rufus Portable",
+      "Mozilla Firefox",
+      "Windows Terminal",
+      "Git",
+    ]);
+  });
+
+  it("toggles hidden / system components and shows System/Hidden badge", async () => {
+    renderInstalledApps();
+    await screen.findByText("Mozilla Firefox");
+
+    const toggle = screen.getByLabelText("Show hidden / system components");
+    fireEvent.click(toggle);
+
+    expect(await screen.findByText("Microsoft Visual C++ Redistributable")).toBeInTheDocument();
+    expect(screen.getByText("System/Hidden")).toBeInTheDocument();
+
+    // Registry source count updates from 1 to 2 when hidden components are shown
+    const filterGroup = screen.getByRole("group", { name: "Filter apps by discovery source" });
+    expect(within(filterGroup).getByRole("button", { name: /Registry\s*2/i })).toBeInTheDocument();
+  });
+
+  it("navigates via Jump to Path (install_path & executable_path parent) and Jump to Registry", async () => {
+    renderInstalledApps();
+    await screen.findByText("Mozilla Firefox");
+
+    // 1. App with install_path -> Jump to Path navigates to /explorer?path=...
+    const jumpButtons = screen.getAllByRole("button", { name: "Jump to Path" });
+    // Sorted by name initially: 7-Zip MSI, Git, Mozilla Firefox, Rufus Portable, Windows Terminal
+    fireEvent.click(jumpButtons[0]); // 7-Zip MSI
+    const probe = await screen.findByTestId("location-probe");
+    expect(probe).toHaveTextContent(
+      `/explorer?path=${encodeURIComponent("C:\\Program Files\\7-Zip")}`
+    );
+  });
+
+  it("derives parent directory from executable_path when install_path is null, and disables when neither exists", async () => {
+    renderInstalledApps();
+    await screen.findByText("Rufus Portable");
+
+    // Reveal system component (which has install_path: null and executable_path: null)
+    fireEvent.click(screen.getByLabelText("Show hidden / system components"));
+    await screen.findByText("Microsoft Visual C++ Redistributable");
+
+    // Verify disabled Jump to Path on app with neither install_path nor executable_path
+    const vcText = screen.getByText("Microsoft Visual C++ Redistributable");
+    const vcCard = vcText.closest("div.rounded-xl");
+    expect(vcCard).not.toBeNull();
+    expect(
+      within(vcCard as HTMLElement).getByRole("button", { name: "Jump to Path" })
+    ).toBeDisabled();
+
+    // Verify Rufus Portable (install_path: null, executable_path: C:\PortableApps\Rufus\rufus.exe) jumps to parent dir
+    const rufusText = screen.getByText("Rufus Portable");
+    const rufusCard = rufusText.closest("div.rounded-xl");
+    expect(rufusCard).not.toBeNull();
+    const rufusJump = within(rufusCard as HTMLElement).getByRole("button", { name: "Jump to Path" });
+    expect(rufusJump).toBeEnabled();
+    // Portable app should not have Jump to Registry
+    expect(
+      within(rufusCard as HTMLElement).queryByRole("button", { name: "Jump to Registry" })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(rufusJump);
+    const probe = await screen.findByTestId("location-probe");
+    expect(probe).toHaveTextContent(
+      `/explorer?path=${encodeURIComponent("C:\\PortableApps\\Rufus")}`
+    );
+  });
+
+  it("navigates via Jump to Registry for registry and msi apps only", async () => {
+    renderInstalledApps();
+    await screen.findByText("Mozilla Firefox");
+
+    const terminalCard = screen.getByText("Windows Terminal").closest("div.rounded-xl") as HTMLElement;
+    expect(
+      within(terminalCard).queryByRole("button", { name: "Jump to Registry" })
+    ).not.toBeInTheDocument();
+
+    const firefoxCard = screen.getByText("Mozilla Firefox").closest("div.rounded-xl") as HTMLElement;
+    const regBtn = within(firefoxCard).getByRole("button", { name: "Jump to Registry" });
+    fireEvent.click(regBtn);
+
+    const probe = await screen.findByTestId("location-probe");
+    expect(probe).toHaveTextContent(
+      `/registry?path=${encodeURIComponent(
+        "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Mozilla Firefox"
+      )}&tab=editor`
+    );
+  });
+
+  it("invokes Launch, Modify, and external folder actions and surfaces errors", async () => {
+    renderInstalledApps();
+    await screen.findByText("Mozilla Firefox");
+
+    const firefoxCard = screen.getByText("Mozilla Firefox").closest("div.rounded-xl") as HTMLElement;
+    const gitCard = screen.getByText("Git").closest("div.rounded-xl") as HTMLElement;
+
+    // Modify button exists for Firefox (has modify_path), absent for Git
+    expect(within(firefoxCard).getByRole("button", { name: "Modify" })).toBeInTheDocument();
+    expect(within(gitCard).queryByRole("button", { name: "Modify" })).not.toBeInTheDocument();
+
+    fireEvent.click(within(firefoxCard).getByRole("button", { name: "Launch" }));
+    await waitFor(() => expect(mockedCommands.launchApp).toHaveBeenCalledWith(1));
+
+    fireEvent.click(within(firefoxCard).getByRole("button", { name: "Modify" }));
+    await waitFor(() => expect(mockedCommands.modifyApp).toHaveBeenCalledWith(1));
+
+    fireEvent.click(
+      within(firefoxCard).getByRole("button", { name: "Open folder in Windows Explorer" })
+    );
+    await waitFor(() => expect(mockedCommands.openAppFolder).toHaveBeenCalledWith(1));
+
+    // Inline error surfacing
+    mockedCommands.launchApp.mockRejectedValueOnce(new Error("Executable not found"));
+    fireEvent.click(within(gitCard).getByRole("button", { name: "Launch" }));
+    expect(await within(gitCard).findByText("Executable not found")).toBeInTheDocument();
+  });
+
+  it("opens AdvancedUninstallDialog, supports dry-run simulation, shows backup path, and navigates to /leftovers via CTA", async () => {
+    const dryRunReport: AdvancedUninstallReport = {
+      app_name: "Mozilla Firefox",
+      restore_point_requested: true,
+      restore_point_created: false,
+      uninstaller_command: "\"C:\\Program Files\\Mozilla Firefox\\uninstall\\helper.exe\" -ms",
+      uninstaller_ran: false,
+      uninstaller_success: true,
+      used_silent_heuristic: true,
+      registry_key_removed: false,
+      install_folder_removed: false,
+      registry_backup_file: "C:\\Users\\tanu\\AppData\\Roaming\\Sentinel\\backups\\firefox_123.reg",
+      leftovers_detected: 4,
+      dry_run: true,
+      warnings: ["Dry-run preview: 4 leftover items would be flagged."],
+    };
+    mockedCommands.advancedUninstallApp.mockResolvedValueOnce(dryRunReport);
+
+    renderInstalledApps();
+    await screen.findByText("Mozilla Firefox");
+
+    const firefoxCard = screen.getByText("Mozilla Firefox").closest("div.rounded-xl") as HTMLElement;
+    fireEvent.click(within(firefoxCard).getByRole("button", { name: "Uninstall" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("Uninstall Mozilla Firefox")).toBeInTheDocument();
+
+    // Select silent mode
+    fireEvent.click(within(dialog).getByLabelText(/silent/i));
+
+    // Verify all 5 checkboxes exist and toggle Dry-Run
+    expect(
+      within(dialog).getByLabelText("Create a System Restore point first")
+    ).toBeChecked();
+    expect(
+      within(dialog).getByLabelText(/Also remove leftover registry key & install folder/i)
+    ).not.toBeChecked();
+    expect(
+      within(dialog).getByLabelText("Move removed files to Recycle Bin")
+    ).toBeChecked();
+    expect(
+      within(dialog).getByLabelText("Scan for system-wide leftovers after uninstall")
+    ).toBeChecked();
+
+    const dryRunCheckbox = within(dialog).getByLabelText(
+      "Dry-Run simulation (preview without deleting)"
+    );
+    expect(dryRunCheckbox).not.toBeChecked();
+    fireEvent.click(dryRunCheckbox);
+    expect(dryRunCheckbox).toBeChecked();
+
+    // Submit simulation
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simulate Uninstall" }));
+
+    await waitFor(() =>
+      expect(mockedCommands.advancedUninstallApp).toHaveBeenCalledWith(1, {
+        mode: "silent",
+        create_restore_point: true,
+        remove_leftovers: false,
+        use_recycle_bin: true,
+        scan_leftovers_after: true,
+        dry_run: true,
+      })
+    );
+
+    // Dry-run banner, backup file path, and leftover CTA alert are displayed
+    expect(await within(dialog).findByText("Dry-Run Simulation")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "C:\\Users\\tanu\\AppData\\Roaming\\Sentinel\\backups\\firefox_123.reg"
+      )
+    ).toBeInTheDocument();
+    expect(within(dialog).getByText(/leftover items detected/i)).toBeInTheDocument();
+
+    const ctaBtn = within(dialog).getByRole("button", { name: /View & Clean Leftovers/i });
+    fireEvent.click(ctaBtn);
+
+    const probe = await screen.findByTestId("location-probe");
+    expect(probe).toHaveTextContent("/leftovers");
+  });
+
+  it("forces leftover removal in force mode and omits dry-run/leftover alerts when none exist", async () => {
+    const cleanReport: AdvancedUninstallReport = {
+      app_name: "7-Zip MSI",
+      restore_point_requested: true,
+      restore_point_created: true,
+      uninstaller_command: "msiexec.exe /x {23170F69} /qn",
+      uninstaller_ran: true,
+      uninstaller_success: true,
+      used_silent_heuristic: false,
+      registry_key_removed: true,
+      install_folder_removed: true,
+      registry_backup_file: null,
+      leftovers_detected: 0,
+      dry_run: false,
+      warnings: [],
+    };
+    mockedCommands.advancedUninstallApp.mockResolvedValueOnce(cleanReport);
+
+    renderInstalledApps();
+    await screen.findByText("7-Zip MSI");
+
+    const zipCard = screen.getByText("7-Zip MSI").closest("div.rounded-xl") as HTMLElement;
+    fireEvent.click(within(zipCard).getByRole("button", { name: "Uninstall" }));
+
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("radio", { name: /force/i }));
+
+    const removeLeftoversCheckbox = within(dialog).getByLabelText(
+      /Also remove leftover registry key & install folder/i
+    );
+    expect(removeLeftoversCheckbox).toBeChecked();
+    expect(removeLeftoversCheckbox).toBeDisabled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Uninstall" }));
+
+    await waitFor(() =>
+      expect(mockedCommands.advancedUninstallApp).toHaveBeenCalledWith(2, {
+        mode: "force",
+        create_restore_point: true,
+        remove_leftovers: true,
+        use_recycle_bin: true,
+        scan_leftovers_after: true,
+        dry_run: false,
+      })
+    );
+
+    expect(await within(dialog).findByText("Uninstall completed")).toBeInTheDocument();
+    expect(within(dialog).queryByText("Dry-Run Simulation")).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByRole("button", { name: /View & Clean Leftovers/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it("handles empty state, Scan button, and query error state", async () => {
+    mockedCommands.getInstalledApps.mockResolvedValueOnce([]);
+    renderInstalledApps();
+
+    expect(await screen.findByText(/No data yet/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Scan" }));
+    await waitFor(() => expect(mockedCommands.scanInstalledApps).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("Mozilla Firefox")).toBeInTheDocument();
+  });
+
+  it("displays an error card if loading installed apps fails", async () => {
+    mockedCommands.getInstalledApps.mockRejectedValueOnce(new Error("Database unavailable"));
+    renderInstalledApps();
+
+    expect(await screen.findByText("Database unavailable")).toBeInTheDocument();
+  });
+});

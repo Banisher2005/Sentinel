@@ -39,3 +39,16 @@ impl Serialize for SentinelError {
 }
 
 pub type SentinelResult<T> = Result<T, SentinelError>;
+
+/// Runs a blocking backend operation on Tokio's blocking thread pool so
+/// Tauri's main/UI thread stays responsive during filesystem, registry, or
+/// subprocess scans.
+pub async fn spawn_blocking_cmd<F, T>(label: &'static str, f: F) -> SentinelResult<T>
+where
+    F: FnOnce() -> SentinelResult<T> + Send + 'static,
+    T: Send + 'static,
+{
+    tokio::task::spawn_blocking(f)
+        .await
+        .map_err(|e| SentinelError::System(format!("{label} task failed: {e}")))?
+}

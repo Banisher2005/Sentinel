@@ -5,6 +5,13 @@ import { HashRouter } from "react-router-dom";
 import App from "./App";
 import "./index.css";
 
+if (typeof window !== "undefined") {
+  const saved = window.localStorage.getItem("sentinel-theme");
+  if (saved !== "light") {
+    document.documentElement.classList.add("dark");
+  }
+}
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {

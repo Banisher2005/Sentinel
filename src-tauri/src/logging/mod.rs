@@ -15,6 +15,10 @@ pub fn logs_dir() -> PathBuf {
     app_data_dir().join("logs")
 }
 
+pub fn registry_backups_dir() -> PathBuf {
+    app_data_dir().join("backups").join("registry")
+}
+
 /// Initializes the global tracing subscriber. Returns a `WorkerGuard` that
 /// MUST be kept alive for the lifetime of the process (dropping it flushes
 /// and stops the background writer thread), so the caller stores it in
