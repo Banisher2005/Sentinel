@@ -55,6 +55,13 @@ export default {
       backdropBlur: {
         xs: "2px",
       },
+      boxShadow: {
+        frost: "0 10px 30px -12px hsl(var(--primary) / 0.14)",
+        "frost-sm": "0 4px 16px -6px hsl(var(--primary) / 0.10)",
+      },
+      transitionTimingFunction: {
+        frost: "cubic-bezier(0.22, 1, 0.36, 1)",
+      },
     },
   },
   plugins: [],

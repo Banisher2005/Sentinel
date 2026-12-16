@@ -260,12 +260,19 @@ describe("Explorer page", () => {
       expect(commands.listDirectory).toHaveBeenCalledWith("C:\\", false, false, null);
     });
 
-    expect(await screen.findByText("Windows (C:\\)")).toBeInTheDocument();
-    expect(screen.getByText("Projects (D:\\)")).toBeInTheDocument();
+    expect(await screen.findByText("Windows")).toBeInTheDocument();
+    expect(screen.getAllByText("C:\\").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Projects")).toBeInTheDocument();
+    expect(screen.getByText("D:\\")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Downloads" })).toBeInTheDocument();
     expect(screen.getByText("Program Files")).toBeInTheDocument();
     expect(screen.getByText("Hidden")).toBeInTheDocument();
     expect(screen.getByText("System")).toBeInTheDocument();
+    expect(screen.getAllByText("Protected OS path — locked").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/reclaim space now/i)).toBeInTheDocument();
+
+    const pagefileRow = screen.getByText("pagefile.sys").closest('[data-entry-row="true"]') as HTMLElement;
+    expect(within(pagefileRow).getByRole("button", { name: "Delete pagefile.sys" })).toBeDisabled();
   });
 
   it("navigates directly to ?path= folder on initial load (Jump to Path)", async () => {
@@ -298,7 +305,7 @@ describe("Explorer page", () => {
     });
 
     const targetCell = await screen.findByText("installer.exe");
-    const row = targetCell.closest("tr");
+    const row = targetCell.closest('[data-entry-row="true"]');
     expect(row).not.toBeNull();
     expect(row).toHaveAttribute("data-highlighted", "true");
     expect(row).toHaveAttribute("aria-current", "true");
@@ -346,6 +353,7 @@ describe("Explorer page", () => {
     });
 
     const hitButton = await screen.findByRole("button", { name: /C:\\Program Files\\Acme\\acme\.exe/i });
+    expect(hitButton.querySelector(".code-mark")).not.toBeNull();
     fireEvent.click(hitButton);
 
     await waitFor(() => {
@@ -358,7 +366,7 @@ describe("Explorer page", () => {
     });
 
     const acmeText = await screen.findByText("acme.exe");
-    expect(acmeText.closest("tr")).toHaveAttribute("data-highlighted", "true");
+    expect(acmeText.closest('[data-entry-row="true"]')).toHaveAttribute("data-highlighted", "true");
   });
 
   it("supports Back, Forward, Address bar navigation, Show hidden, and Open in Windows Explorer", async () => {
@@ -438,16 +446,16 @@ describe("Explorer page", () => {
     });
 
     // Largest item is now Archives (200 MB = 190.7 MB -> 100%)
-    const archivesRow = screen.getByText("Archives").closest("tr") as HTMLElement;
+    const archivesRow = screen.getByText("Archives").closest('[data-entry-row="true"]') as HTMLElement;
     expect(await within(archivesRow).findByText("100%")).toBeInTheDocument();
     expect(within(archivesRow).getByText("190.7 MB")).toBeInTheDocument();
 
     // installer.exe is 100 MB (50% of 200 MB)
-    const installerRow = screen.getByText("installer.exe").closest("tr") as HTMLElement;
+    const installerRow = screen.getByText("installer.exe").closest('[data-entry-row="true"]') as HTMLElement;
     expect(within(installerRow).getByText("50%")).toBeInTheDocument();
 
     // TempLogs was truncated -> shows "+" indicator
-    const tempLogsRow = screen.getByText("TempLogs").closest("tr") as HTMLElement;
+    const tempLogsRow = screen.getByText("TempLogs").closest('[data-entry-row="true"]') as HTMLElement;
     expect(within(tempLogsRow).getByText("+")).toBeInTheDocument();
   });
 
@@ -480,6 +488,7 @@ describe("Explorer page", () => {
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("Confirm Dry-Run Simulation")).toBeInTheDocument();
     expect(within(dialog).getByText("C:\\Users\\tanu\\Downloads\\installer.exe")).toBeInTheDocument();
+    expect(dialog.querySelector(".max-h-\\[90svh\\]")).not.toBeNull();
 
     // Cancel should abort without deleting
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -502,6 +511,9 @@ describe("Explorer page", () => {
     const banner = await screen.findByRole("status");
     expect(within(banner).getByText(/Dry-Run Report:/i)).toBeInTheDocument();
     expect(within(banner).getByText(/1 item would be removed/i)).toBeInTheDocument();
+    expect(banner.querySelector(".strike-highlight")).not.toBeNull();
+    const flaggedRow = screen.getByText("installer.exe").closest('[data-entry-row="true"]') as HTMLElement;
+    expect(within(flaggedRow).getByText("installer.exe")).toHaveClass("strike-highlight");
   });
 
   it("supports Disk Cleanup scan, Jump to Folder, and clean flow with freed_bytes & deleted report", async () => {
@@ -532,7 +544,7 @@ describe("Explorer page", () => {
     expect(screen.getByText("caution")).toBeInTheDocument();
 
     // Safe items are pre-selected (2 targets)
-    expect(screen.getByText(/2 targets selected/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/2 targets selected/i).length).toBeGreaterThanOrEqual(1);
 
     // Free Selected Space -> confirm dialog -> cleanDiskTargets
     fireEvent.click(screen.getByRole("button", { name: /free selected space/i }));
@@ -557,6 +569,7 @@ describe("Explorer page", () => {
     const expectedFormattedBytes = (314_572_800).toLocaleString();
     expect(within(reportBanner).getByText(/300\.0 MB/i)).toBeInTheDocument();
     expect(reportBanner.textContent).toContain(`${expectedFormattedBytes} bytes`);
+    expect(reportBanner.querySelector(".strike-highlight")).not.toBeNull();
 
     // Remaining caution item has Jump to Folder button that navigates to browse mode at parent + highlights installer.exe
     const jumpButtons = screen.getAllByRole("button", { name: /jump to folder/i });
@@ -572,7 +585,7 @@ describe("Explorer page", () => {
       );
     });
 
-    const highlighted = (await screen.findByText("installer.exe")).closest("tr");
+    const highlighted = (await screen.findByText("installer.exe")).closest('[data-entry-row="true"]');
     expect(highlighted).toHaveAttribute("data-highlighted", "true");
   });
 
@@ -584,12 +597,12 @@ describe("Explorer page", () => {
     expect(await screen.findByText("installer.exe")).toBeInTheDocument();
 
     // Launch file button on installer.exe row
-    const installerRow = screen.getByText("installer.exe").closest("tr") as HTMLElement;
+    const installerRow = screen.getByText("installer.exe").closest('[data-entry-row="true"]') as HTMLElement;
     fireEvent.click(within(installerRow).getByRole("button", { name: "Launch" }));
     expect(commands.launchFile).toHaveBeenCalledWith("C:\\Users\\tanu\\Downloads\\installer.exe");
 
     // Open folder button on Archives row -> navigates into Archives
-    const archivesRow = screen.getByText("Archives").closest("tr") as HTMLElement;
+    const archivesRow = screen.getByText("Archives").closest('[data-entry-row="true"]') as HTMLElement;
     fireEvent.click(within(archivesRow).getByRole("button", { name: "Open" }));
     await waitFor(() => {
       expect(commands.listDirectory).toHaveBeenCalledWith(
@@ -607,8 +620,8 @@ describe("Explorer page", () => {
       expect(commands.listDirectory).toHaveBeenCalledWith("C:\\", false, false, null);
     });
 
-    // Switch mode via top Mode Switch tab to Disk Cleanup & Junk Scanner
-    fireEvent.click(screen.getByRole("tab", { name: /disk cleanup & junk scanner/i }));
+    // Switch mode via top Mode Switch tab to Disk Cleanup
+    fireEvent.click(screen.getByRole("tab", { name: /disk cleanup/i }));
     fireEvent.click(screen.getByRole("button", { name: /scan system junk & large files/i }));
 
     expect(await screen.findByText("build-cache")).toBeInTheDocument();
@@ -632,8 +645,48 @@ describe("Explorer page", () => {
     expect(screen.getByText("Access is denied")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: /disk cleanup & junk scanner/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /disk cleanup/i }));
     fireEvent.click(screen.getByRole("button", { name: /scan system junk & large files/i }));
     expect(await screen.findByText("Disk scan permission error")).toBeInTheDocument();
+  });
+
+  it("highlights cleanup items with .strike-highlight in Dry-Run preview and renders Frost Atlas metrics", async () => {
+    vi.mocked(commands.scanDiskCleanup).mockResolvedValue(cleanupCategoriesMock);
+    const dryReport: ExplorerDeleteReport = {
+      deleted: 2,
+      freed_bytes: 314_572_800,
+      failed: [],
+      moved_to_recycle_bin: true,
+      dry_run: true,
+    };
+    vi.mocked(commands.cleanDiskTargets).mockResolvedValue(dryReport);
+
+    const { container } = renderExplorer("/explorer?tab=cleanup");
+
+    fireEvent.click(screen.getByRole("button", { name: /scan system junk & large files/i }));
+    expect(await screen.findByText("build-cache")).toBeInTheDocument();
+
+    expect(container.querySelectorAll(".num-hero").length).toBeGreaterThan(0);
+    expect(container.querySelectorAll(".code-mark").length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByLabelText("Dry-Run"));
+    fireEvent.click(screen.getByRole("button", { name: /free selected space/i }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Run Dry-Run" }));
+
+    await waitFor(() => {
+      expect(commands.cleanDiskTargets).toHaveBeenCalledWith(
+        [
+          "C:\\Users\\tanu\\AppData\\Local\\Temp\\build-cache",
+          "C:\\Users\\tanu\\AppData\\Local\\Temp\\crash.dmp",
+        ],
+        true,
+        true
+      );
+    });
+
+    expect(await screen.findByRole("status")).toBeInTheDocument();
+    expect(screen.getByText("build-cache")).toHaveClass("strike-highlight");
+    expect(screen.getByText("crash.dmp")).toHaveClass("strike-highlight");
   });
 });

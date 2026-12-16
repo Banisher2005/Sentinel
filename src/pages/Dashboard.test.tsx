@@ -123,7 +123,7 @@ describe("Dashboard", () => {
 
   it("renders health breakdown bars, telemetry cards, and disk breakdown", async () => {
     mockGetDashboardSummary.mockResolvedValue(makeSummary());
-    renderDashboard();
+    const { container } = renderDashboard();
 
     expect(await screen.findByText("WORKSTATION-01")).toBeInTheDocument();
     expect(screen.getByText("84")).toBeInTheDocument();
@@ -139,15 +139,71 @@ describe("Dashboard", () => {
     expect(screen.getByText("23.4%")).toBeInTheDocument();
     expect(screen.getByText("AMD Ryzen 7 7800X3D · 16 cores")).toBeInTheDocument();
     expect(screen.getByText("8.0 GB / 16.0 GB")).toBeInTheDocument();
-    expect(screen.getByText("250.0 GB / 500.0 GB on C:\\")).toBeInTheDocument();
+    expect(screen.getByText("250.0 GB / 500.0 GB on")).toBeInTheDocument();
 
-    // Disks breakdown
+    // Disks breakdown and CodeMark mount points
+    const codeMarks = Array.from(container.querySelectorAll("code.code-mark")).map(
+      (node) => node.textContent
+    );
+    expect(codeMarks).toContain("WORKSTATION-01");
+    expect(codeMarks).toContain("C:\\");
+    expect(codeMarks).toContain("D:\\");
+    expect(codeMarks).toContain("NTFS");
+    expect(codeMarks).toContain("exFAT");
+
     expect(screen.getByText("250.0 GB free")).toBeInTheDocument();
     expect(screen.getByText("100.0 GB free")).toBeInTheDocument();
-    expect(screen.getByText("NTFS")).toBeInTheDocument();
-    expect(screen.getByText("exFAT")).toBeInTheDocument();
     expect(screen.getByText("Removable")).toBeInTheDocument();
     expect(screen.getByText("2.0 GB reclaimable")).toBeInTheDocument();
+  });
+
+  it("applies Frost Atlas design system rules, preview visual, and unified cobalt hue", async () => {
+    mockGetDashboardSummary.mockResolvedValue(
+      makeSummary({
+        leftover_item_count: 0,
+        registry_issue_count: 0,
+        backup_count: 0,
+        reclaimable_bytes: 0,
+      })
+    );
+    const { container } = renderDashboard();
+
+    await screen.findByText("WORKSTATION-01");
+
+    // Sentinel preview SVG visual
+    const previewImg = screen.getByAltText("Sentinel Frost Atlas system preview");
+    expect(previewImg).toHaveAttribute("src", "/sentinel-preview.svg");
+
+    // Urgent actionable copy & Protect system first CTA
+    expect(
+      screen.getByText(/System clear — Protect system first with restore checkpoints/i)
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Protect system first" }));
+    expect(screen.getByTestId("location")).toHaveTextContent("/safety");
+
+    // ScoreRing uses unified cobalt primary hue (no gradients)
+    const ringCircles = container.querySelectorAll("svg circle");
+    expect(ringCircles[1]).toHaveAttribute("stroke", "hsl(var(--primary))");
+    expect(container.querySelector("linearGradient, radialGradient")).toBeNull();
+
+    // Hero zero metrics use .num-hero
+    const heroZeroes = Array.from(container.querySelectorAll(".num-hero")).filter(
+      (el) => el.textContent === "0"
+    );
+    expect(heroZeroes.length).toBeGreaterThanOrEqual(3);
+
+    // Every button has whitespace-nowrap, shrink-0, and focus ring
+    const buttons = Array.from(container.querySelectorAll("button"));
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const button of buttons) {
+      expect(button.className).toContain("whitespace-nowrap");
+      expect(button.className).toContain("shrink-0");
+      expect(button.className).toContain("focus-visible:ring-2");
+      expect(button.className).toContain("focus-visible:ring-ring");
+    }
+
+    // No thin small text, gradients, or horizontal overflow tables
+    expect(container.innerHTML).not.toMatch(/text-\[10px\]|text-\[11px\]|font-light|bg-gradient-|overflow-x-auto/);
   });
 
   it("navigates via quick actions, inventory cards, and disk Explorer buttons", async () => {
@@ -155,6 +211,10 @@ describe("Dashboard", () => {
     renderDashboard();
 
     await screen.findByText("WORKSTATION-01");
+
+    // Urgent badges on inventory cards with findings
+    expect(screen.getByText("Reclaim now")).toBeInTheDocument();
+    expect(screen.getByText("Action required")).toBeInTheDocument();
 
     // Quick actions
     fireEvent.click(screen.getByRole("button", { name: "Scan Disk Cleanup" }));

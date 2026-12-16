@@ -40,8 +40,8 @@ import {
   User,
   X,
 } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { CodeMark, FadeGroup, ScrollGlassHeader } from "@/components/ui/code-mark";
 import { commands } from "@/lib/tauri";
 import { cn, formatBytes } from "@/lib/utils";
 import type {
@@ -191,6 +191,24 @@ function isPathUnderRoot(path: string, root: string): boolean {
   return normPath.startsWith(`${normRoot}\\`);
 }
 
+function isProtectedOsPath(raw: string): boolean {
+  const norm = normalizeWinPath(raw).toLowerCase();
+  if (!norm) return false;
+  return (
+    norm === "c:\\windows" ||
+    norm.startsWith("c:\\windows\\") ||
+    norm === "c:\\program files" ||
+    norm === "c:\\program files (x86)" ||
+    norm === "c:\\programdata" ||
+    norm === "c:\\system volume information" ||
+    norm.startsWith("c:\\system volume information\\") ||
+    norm === "c:\\recovery" ||
+    norm.startsWith("c:\\recovery\\") ||
+    norm === "c:\\$recycle.bin" ||
+    norm.startsWith("c:\\$recycle.bin\\")
+  );
+}
+
 function formatModifiedDate(value: string | null): string {
   if (!value) return "—";
   const parsed = new Date(value);
@@ -275,23 +293,34 @@ function DeleteConfirmationModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="delete-confirm-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
     >
-      <div className="glass-strong w-full max-w-lg rounded-xl border border-border/60 shadow-2xl">
-        <div className="flex items-center justify-between border-b border-border/60 px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            {modal.dryRun ? (
-              <Info className="h-5 w-5 text-primary" />
-            ) : modal.useRecycleBin ? (
-              <Trash2 className="h-5 w-5 text-warning" />
-            ) : (
-              <ShieldAlert className="h-5 w-5 text-destructive" />
-            )}
-            <div>
-              <h2 id="delete-confirm-title" className="text-sm font-semibold">
+      <div className="glass-strong max-h-[90svh] w-full max-w-lg overflow-y-auto overflow-x-hidden rounded-xl border border-border/30 shadow-frost">
+        <div className="flex items-center justify-between gap-3 border-b border-border/25 px-5 py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span
+              className={cn(
+                "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
+                modal.dryRun
+                  ? "bg-primary/15 text-primary shadow-color-primary"
+                  : modal.useRecycleBin
+                    ? "bg-warning/15 text-warning shadow-color-warning"
+                    : "bg-destructive/15 text-destructive shadow-color-destructive"
+              )}
+            >
+              {modal.dryRun ? (
+                <Info className="h-5 w-5" />
+              ) : modal.useRecycleBin ? (
+                <Trash2 className="h-5 w-5" />
+              ) : (
+                <ShieldAlert className="h-5 w-5" />
+              )}
+            </span>
+            <div className="min-w-0">
+              <h2 id="delete-confirm-title" className="text-sm font-semibold text-foreground">
                 {title}
               </h2>
-              <p className="text-xs text-muted-foreground tabular-nums">
+              <p className="num-hero text-xs text-muted-foreground">
                 {modal.paths.length} {modal.paths.length === 1 ? "target" : "targets"} ·{" "}
                 {modal.totalKnownBytes > 0 ? formatBytes(modal.totalKnownBytes) : "size uncalculated"}
                 {modal.hasUncalculatedFolders ? " (plus uncalculated folders)" : ""}
@@ -303,7 +332,7 @@ function DeleteConfirmationModal({
             aria-label="Close confirmation dialog"
             onClick={onCancel}
             disabled={isPending}
-            className="rounded-md p-1 hover:bg-secondary disabled:opacity-40"
+            className="shrink-0 whitespace-nowrap rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
           >
             <X className="h-4 w-4" />
           </button>
@@ -313,12 +342,12 @@ function DeleteConfirmationModal({
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <span
               className={cn(
-                "rounded-full border px-2.5 py-0.5 font-medium",
+                "inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 font-medium",
                 modal.dryRun
-                  ? "border-primary/40 bg-primary/10 text-primary"
+                  ? "border-primary/35 bg-primary/12 text-primary shadow-color-primary"
                   : modal.useRecycleBin
-                    ? "border-warning/40 bg-warning/10 text-warning"
-                    : "border-destructive/40 bg-destructive/10 text-destructive"
+                    ? "border-warning/35 bg-warning/12 text-warning shadow-color-warning"
+                    : "border-destructive/35 bg-destructive/12 text-destructive shadow-color-destructive"
               )}
             >
               {modal.dryRun
@@ -328,37 +357,37 @@ function DeleteConfirmationModal({
                   : "Permanent Delete (bypasses Recycle Bin)"}
             </span>
             {modal.hasCautionTargets && (
-              <span className="rounded-full border border-warning/40 bg-warning/10 px-2.5 py-0.5 font-medium text-warning">
+              <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-warning/35 bg-warning/12 px-2.5 py-0.5 font-medium text-warning shadow-color-warning">
                 Includes caution targets
               </span>
             )}
           </div>
 
-          <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-border bg-muted/40 p-2.5">
+          <div className="frost-panel max-h-40 space-y-1.5 overflow-y-auto overflow-x-hidden rounded-xl p-2.5">
             {visiblePaths.map((p) => (
-              <p key={p} className="truncate font-mono text-xs text-foreground/90" title={p}>
+              <CodeMark key={p} className="block w-full break-all" title={p}>
                 {p}
-              </p>
+              </CodeMark>
             ))}
             {remaining > 0 && (
-              <p className="pt-1 text-xs text-muted-foreground tabular-nums">
+              <p className="num-hero pt-1 text-xs text-muted-foreground">
                 …and {remaining} more {remaining === 1 ? "item" : "items"}
               </p>
             )}
           </div>
 
           {!modal.dryRun && !modal.useRecycleBin && (
-            <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+            <div className="flex items-start gap-2 rounded-xl border border-destructive/35 bg-destructive/12 p-3 text-xs text-destructive shadow-color-destructive">
               <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                Permanent deletion cannot be undone and bypasses the Windows Recycle Bin. Protected Windows
-                system directories remain guarded by Sentinel safety rules.
+                Permanent deletion cannot be undone and bypasses the Windows Recycle Bin.
+                Protected OS path — locked safeguards remain enforced by Sentinel.
               </span>
             </div>
           )}
 
           {modal.dryRun && (
-            <div className="flex items-start gap-2 rounded-lg border border-primary/40 bg-primary/10 p-3 text-xs text-primary">
+            <div className="flex items-start gap-2 rounded-xl border border-primary/35 bg-primary/12 p-3 text-xs text-primary shadow-color-primary">
               <Info className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
                 Dry-run validates paths and estimates reclaimable space without deleting or moving any files.
@@ -366,8 +395,14 @@ function DeleteConfirmationModal({
             </div>
           )}
 
-          <div className="flex justify-end gap-2 pt-1">
-            <Button type="button" variant="outline" onClick={onCancel} disabled={isPending}>
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onCancel}
+              disabled={isPending}
+              className="whitespace-nowrap shrink-0"
+            >
               Cancel
             </Button>
             <Button
@@ -375,6 +410,7 @@ function DeleteConfirmationModal({
               variant={modal.dryRun ? "default" : "destructive"}
               onClick={onConfirm}
               disabled={isPending}
+              className="whitespace-nowrap shrink-0"
             >
               {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
               {actionLabel}
@@ -388,38 +424,60 @@ function DeleteConfirmationModal({
 
 function DeleteReportBanner({
   report,
+  flaggedPaths = [],
   onDismiss,
 }: {
   report: ExplorerDeleteReport;
+  flaggedPaths?: string[];
   onDismiss: () => void;
 }) {
   const hasFailures = report.failed.length > 0;
+  const previewLimit = 5;
+  const visibleFlagged = flaggedPaths.slice(0, previewLimit);
+  const extraFlagged = flaggedPaths.length - visibleFlagged.length;
+
   return (
-    <Card
+    <div
       role="status"
       className={cn(
+        "frost-panel rounded-xl px-4 py-3 text-xs",
         hasFailures
-          ? "border-warning/40 bg-warning/10"
+          ? "border-warning/35 bg-warning/10 shadow-color-warning"
           : report.dry_run
-            ? "border-primary/40 bg-primary/10"
-            : "border-success/40 bg-success/10"
+            ? "border-primary/35 bg-primary/10 shadow-color-primary"
+            : "border-success/35 bg-success/10 shadow-color-success"
       )}
     >
-      <CardContent className="flex items-start justify-between gap-3 py-3 text-xs">
-        <div className="space-y-1">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-2">
           <div className="flex flex-wrap items-center gap-2 font-medium text-foreground">
             {hasFailures ? (
-              <TriangleAlert className="h-4 w-4 text-warning" />
+              <TriangleAlert className="h-4 w-4 shrink-0 text-warning" />
             ) : (
-              <CheckCircle2 className={cn("h-4 w-4", report.dry_run ? "text-primary" : "text-success")} />
+              <CheckCircle2
+                className={cn(
+                  "h-4 w-4 shrink-0",
+                  report.dry_run ? "text-primary" : "text-success"
+                )}
+              />
             )}
-            <span className="tabular-nums">
+            <span className="num-hero">
               {report.dry_run ? "Dry-Run Report:" : "Cleanup Complete:"} {report.deleted}{" "}
-              {report.deleted === 1 ? "item" : "items"} {report.dry_run ? "would be removed" : "deleted"} ·{" "}
+              {report.deleted === 1 ? "item" : "items"}{" "}
+              {report.dry_run ? "would be removed" : "deleted"} ·{" "}
               {formatBytes(report.freed_bytes)} ({report.freed_bytes.toLocaleString()} bytes){" "}
               {report.dry_run ? "reclaimable" : "freed"}
             </span>
-            <span className="rounded-full border border-border/80 bg-background/60 px-2 py-0.5 text-[11px] font-normal text-muted-foreground">
+            <span
+              className={cn(
+                "inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium",
+                report.dry_run
+                  ? "border-primary/35 bg-primary/12 text-primary shadow-color-primary"
+                  : report.moved_to_recycle_bin
+                    ? "border-warning/35 bg-warning/12 text-warning shadow-color-warning"
+                    : "border-destructive/35 bg-destructive/12 text-destructive shadow-color-destructive"
+              )}
+            >
               {report.dry_run
                 ? "Dry-Run"
                 : report.moved_to_recycle_bin
@@ -427,16 +485,37 @@ function DeleteReportBanner({
                   : "Permanently Deleted"}
             </span>
           </div>
+
+          {visibleFlagged.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-medium text-muted-foreground">
+                {report.dry_run ? "Flagged targets:" : "Removed targets:"}
+              </span>
+              {visibleFlagged.map((p) => (
+                <CodeMark key={p} className="strike-highlight max-w-full">
+                  {p}
+                </CodeMark>
+              ))}
+              {extraFlagged > 0 && (
+                <span className="num-hero text-xs text-muted-foreground">
+                  +{extraFlagged} more
+                </span>
+              )}
+            </div>
+          )}
+
           {hasFailures && (
-            <div className="space-y-0.5 text-muted-foreground">
-              <p className="font-medium text-warning">
+            <div className="space-y-1 text-muted-foreground">
+              <p className="num-hero font-medium text-warning">
                 Failed items ({report.failed.length}):
               </p>
-              {report.failed.map((f, idx) => (
-                <p key={`${f}-${idx}`} className="font-mono text-[11px] text-foreground/90">
-                  {f}
-                </p>
-              ))}
+              <div className="space-y-1">
+                {report.failed.map((f, idx) => (
+                  <CodeMark key={`${f}-${idx}`} className="block w-full break-all">
+                    {f}
+                  </CodeMark>
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -444,12 +523,12 @@ function DeleteReportBanner({
           type="button"
           aria-label="Dismiss report"
           onClick={onDismiss}
-          className="rounded-md p-1 text-muted-foreground hover:bg-background/60 hover:text-foreground"
+          className="shrink-0 whitespace-nowrap rounded-md p-1 text-muted-foreground transition-colors hover:bg-background/60 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <X className="h-3.5 w-3.5" />
+          <X className="h-4 w-4" />
         </button>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
 
@@ -465,42 +544,45 @@ function DriveCard({
   const usedBytes = Math.max(0, drive.total_bytes - drive.available_bytes);
   const usedPercent =
     drive.total_bytes > 0 ? Math.min(100, Math.round((usedBytes / drive.total_bytes) * 100)) : 0;
-  const barColor =
-    usedPercent >= 90 ? "bg-destructive" : usedPercent >= 75 ? "bg-warning" : "bg-primary";
 
   return (
     <button
       type="button"
       onClick={() => onSelect(drive.mount_point)}
       className={cn(
-        "w-full rounded-lg border px-3 py-2.5 text-left transition-colors",
+        "frost-panel w-full min-w-0 rounded-xl px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         active
-          ? "border-primary/60 bg-primary/10"
-          : "border-border/70 bg-background/40 hover:bg-secondary/70"
+          ? "border-primary/50 bg-primary/10 shadow-color-primary"
+          : "hover:bg-primary/8"
       )}
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex min-w-0 items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <HardDrive className={cn("h-4 w-4 shrink-0", active ? "text-primary" : "text-muted-foreground")} />
-          <span className="truncate text-xs font-semibold">
-            {drive.volume_name ? `${drive.volume_name} (${drive.mount_point})` : drive.mount_point}
+          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
+            <HardDrive className="h-3.5 w-3.5" />
           </span>
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-xs font-semibold text-foreground">
+              {drive.volume_name || "Local Disk"}
+            </span>
+            <CodeMark className="shrink-0">{drive.mount_point}</CodeMark>
+          </div>
         </div>
-        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+        <span className="shrink-0 whitespace-nowrap rounded-md bg-primary/10 px-1.5 py-0.5 font-mono text-xs font-medium text-primary">
           {drive.file_system || (drive.is_removable ? "REM" : "NTFS")}
         </span>
       </div>
 
-      <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+      <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
         <div
-          className={cn("h-full rounded-full transition-all", barColor)}
+          className="h-full rounded-full bg-primary shadow-color-primary transition-all"
           style={{ width: `${usedPercent}%` }}
         />
       </div>
 
-      <div className="mt-1.5 flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
-        <span>{formatBytes(drive.available_bytes)} free</span>
-        <span>{formatBytes(drive.total_bytes)}</span>
+      <div className="num-hero mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <span className="truncate">{formatBytes(drive.available_bytes)} free</span>
+        <span className="shrink-0">{formatBytes(drive.total_bytes)}</span>
       </div>
     </button>
   );
@@ -510,6 +592,7 @@ function CleanupCategoryCard({
   category,
   expanded,
   selectedPaths,
+  flaggedPaths,
   onToggleExpand,
   onToggleCategory,
   onToggleItem,
@@ -518,6 +601,7 @@ function CleanupCategoryCard({
   category: CleanupCategory;
   expanded: boolean;
   selectedPaths: Set<string>;
+  flaggedPaths: Set<string>;
   onToggleExpand: () => void;
   onToggleCategory: () => void;
   onToggleItem: (path: string) => void;
@@ -537,9 +621,9 @@ function CleanupCategoryCard({
   const isSafe = category.safety_level === "safe";
 
   return (
-    <Card className="glass overflow-hidden">
+    <div className="frost-panel min-w-0 overflow-hidden rounded-xl">
       <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-3">
+        <div className="flex min-w-0 items-start gap-3">
           <input
             ref={checkboxRef}
             type="checkbox"
@@ -547,28 +631,31 @@ function CleanupCategoryCard({
             checked={allSelected}
             disabled={category.items.length === 0}
             onChange={onToggleCategory}
-            className="mt-1 h-4 w-4 rounded border-input accent-primary"
+            className="mt-1 h-4 w-4 shrink-0 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
+            <Sparkles className="h-4 w-4" />
+          </span>
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-semibold">{category.label}</h3>
+              <h3 className="text-sm font-semibold text-foreground">{category.label}</h3>
               <span
                 className={cn(
-                  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize",
+                  "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize",
                   isSafe
-                    ? "border-success/40 bg-success/10 text-success"
-                    : "border-warning/40 bg-warning/10 text-warning"
+                    ? "border-success/35 bg-success/12 text-success shadow-color-success"
+                    : "border-warning/35 bg-warning/12 text-warning shadow-color-warning"
                 )}
               >
                 {isSafe ? (
-                  <ShieldCheck className="h-3 w-3" />
+                  <ShieldCheck className="h-3.5 w-3.5" />
                 ) : (
-                  <TriangleAlert className="h-3 w-3" />
+                  <TriangleAlert className="h-3.5 w-3.5" />
                 )}
                 {category.safety_level}
               </span>
               {selectedInCat > 0 && (
-                <span className="text-xs text-primary tabular-nums">
+                <span className="num-hero whitespace-nowrap text-xs font-medium text-primary">
                   {selectedInCat} selected
                 </span>
               )}
@@ -577,10 +664,12 @@ function CleanupCategoryCard({
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-3 sm:justify-end">
-          <div className="text-right tabular-nums">
-            <p className="text-sm font-semibold">{formatBytes(category.total_bytes)}</p>
-            <p className="text-[11px] text-muted-foreground">
+        <div className="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
+          <div className="num-hero text-right">
+            <p className="text-sm font-semibold text-foreground">
+              {formatBytes(category.total_bytes)}
+            </p>
+            <p className="text-xs text-muted-foreground">
               {category.item_count} {category.item_count === 1 ? "item" : "items"}
             </p>
           </div>
@@ -593,6 +682,7 @@ function CleanupCategoryCard({
             aria-label={`${expanded ? "Collapse" : "Expand"} ${category.label}`}
             onClick={onToggleExpand}
             disabled={category.items.length === 0}
+            className="whitespace-nowrap shrink-0"
           >
             {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
             <span>{expanded ? "Hide" : "Show"}</span>
@@ -601,40 +691,56 @@ function CleanupCategoryCard({
       </div>
 
       {expanded && category.items.length > 0 && (
-        <div className="divide-y divide-border/60 border-t border-border/60 bg-background/40">
+        <div className="space-y-1.5 px-3 pb-3 pt-1">
           {category.items.map((item) => {
             const checked = selectedPaths.has(item.path);
+            const isFlagged = flaggedPaths.has(normalizeWinPath(item.path).toLowerCase());
             return (
               <div
                 key={item.path}
                 className={cn(
-                  "flex flex-col gap-2 px-4 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between",
-                  checked && "bg-primary/5"
+                  "flex min-w-0 flex-col gap-2 rounded-xl bg-background/50 px-3 py-2.5 text-xs transition-colors hover:bg-primary/8 sm:flex-row sm:items-center sm:justify-between",
+                  checked && "bg-primary/8 ring-1 ring-primary/25"
                 )}
               >
-                <div className="flex min-w-0 items-center gap-3">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
                   <input
                     type="checkbox"
                     aria-label={`Select ${item.name}`}
                     checked={checked}
                     onChange={() => onToggleItem(item.path)}
-                    className="h-4 w-4 shrink-0 rounded border-input accent-primary"
+                    className="h-4 w-4 shrink-0 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
-                  {item.is_dir ? (
-                    <Folder className="h-4 w-4 shrink-0 text-amber-500" />
-                  ) : (
-                    <File className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  )}
-                  <div className="min-w-0">
-                    <p className="truncate font-medium text-foreground">{item.name}</p>
-                    <p className="truncate font-mono text-[11px] text-muted-foreground" title={item.path}>
-                      {item.path}
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
+                    {item.is_dir ? (
+                      <Folder className="h-4 w-4" />
+                    ) : (
+                      <File className="h-4 w-4" />
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <p
+                      className={cn(
+                        "truncate font-medium text-foreground",
+                        isFlagged && "strike-highlight inline-block"
+                      )}
+                    >
+                      {item.name}
                     </p>
+                    <CodeMark
+                      className={cn(
+                        "block max-w-full break-all",
+                        isFlagged && "strike-highlight"
+                      )}
+                      title={item.path}
+                    >
+                      {item.path}
+                    </CodeMark>
                   </div>
                 </div>
 
                 <div className="flex shrink-0 items-center justify-between gap-3 pl-7 sm:justify-end sm:pl-0">
-                  <span className="font-medium tabular-nums text-foreground">
+                  <span className="num-hero font-semibold text-foreground">
                     {formatBytes(item.size_bytes)}
                   </span>
                   <Button
@@ -642,6 +748,7 @@ function CleanupCategoryCard({
                     variant="outline"
                     size="sm"
                     onClick={() => onJumpToTarget(item)}
+                    className="whitespace-nowrap shrink-0"
                   >
                     <FolderOpen className="h-3.5 w-3.5" />
                     Jump to Folder
@@ -652,7 +759,7 @@ function CleanupCategoryCard({
           })}
         </div>
       )}
-    </Card>
+    </div>
   );
 }
 
@@ -681,6 +788,8 @@ export function Explorer() {
   const [deepSearchQuery, setDeepSearchQuery] = useState<string | null>(null);
   const [browseActionError, setBrowseActionError] = useState<string | null>(null);
   const [browseDeleteReport, setBrowseDeleteReport] = useState<ExplorerDeleteReport | null>(null);
+  const [browseFlaggedPaths, setBrowseFlaggedPaths] = useState<Set<string>>(new Set());
+  const [browseReportPaths, setBrowseReportPaths] = useState<string[]>([]);
 
   // Cleanup mode state
   const [includeDevCaches, setIncludeDevCaches] = useState<boolean>(false);
@@ -691,6 +800,8 @@ export function Explorer() {
   const [cleanupRecycleBin, setCleanupRecycleBin] = useState<boolean>(true);
   const [cleanupDryRun, setCleanupDryRun] = useState<boolean>(false);
   const [cleanupReport, setCleanupReport] = useState<ExplorerDeleteReport | null>(null);
+  const [cleanupFlaggedPaths, setCleanupFlaggedPaths] = useState<Set<string>>(new Set());
+  const [cleanupReportPaths, setCleanupReportPaths] = useState<string[]>([]);
 
   const [deleteModal, setDeleteModal] = useState<DeleteModalState | null>(null);
 
@@ -974,8 +1085,18 @@ export function Explorer() {
       useRecycleBin: boolean;
       dryRun: boolean;
     }) => commands.deleteExplorerPaths(paths, useRecycleBin, dryRun),
-    onSuccess: (report) => {
+    onSuccess: (report, variables) => {
+      const failedSet = new Set(report.failed.map((f) => normalizeWinPath(f).toLowerCase()));
+      const succeededPaths = variables.paths.filter(
+        (p) => !failedSet.has(normalizeWinPath(p).toLowerCase())
+      );
       setBrowseDeleteReport(report);
+      setBrowseReportPaths(succeededPaths);
+      setBrowseFlaggedPaths(
+        report.dry_run
+          ? new Set(succeededPaths.map((p) => normalizeWinPath(p).toLowerCase()))
+          : new Set()
+      );
       setDeleteModal(null);
       if (!report.dry_run) {
         setSelectedBrowsePaths(new Set());
@@ -1005,6 +1126,8 @@ export function Explorer() {
       }
       setSelectedCleanupPaths(safeDefaults);
       setCleanupReport(null);
+      setCleanupFlaggedPaths(new Set());
+      setCleanupReportPaths([]);
     },
   });
 
@@ -1019,12 +1142,21 @@ export function Explorer() {
       dryRun: boolean;
     }) => commands.cleanDiskTargets(paths, useRecycleBin, dryRun),
     onSuccess: (report, variables) => {
+      const failedSet = new Set(report.failed.map((f) => normalizeWinPath(f).toLowerCase()));
+      const succeededPaths = variables.paths.filter(
+        (p) => !failedSet.has(normalizeWinPath(p).toLowerCase())
+      );
       setCleanupReport(report);
+      setCleanupReportPaths(succeededPaths);
+      setCleanupFlaggedPaths(
+        report.dry_run
+          ? new Set(succeededPaths.map((p) => normalizeWinPath(p).toLowerCase()))
+          : new Set()
+      );
       setDeleteModal(null);
       if (!report.dry_run && report.deleted > 0) {
-        const failedSet = new Set(report.failed.map((f) => f.toLowerCase()));
         const removedSet = new Set(
-          variables.paths.filter((p) => !failedSet.has(p.toLowerCase()))
+          variables.paths.filter((p) => !failedSet.has(normalizeWinPath(p).toLowerCase()))
         );
         setCleanupCategories((prev) => {
           if (!prev) return prev;
@@ -1293,70 +1425,88 @@ export function Explorer() {
     [listing?.entries]
   );
 
+  const urgentCopyText = useMemo(() => {
+    if (activeTab === "cleanup") {
+      if (cleanupCategories && cleanupSummary.totalReclaimable > 0) {
+        return `Reclaim space now — ${formatBytes(cleanupSummary.totalReclaimable)} across ${cleanupSummary.totalItems} ${cleanupSummary.totalItems === 1 ? "target" : "targets"}`;
+      }
+      return "Reclaim space now — Scan Windows temp caches, dev artifacts, and large files";
+    }
+    if (selectedBrowseStats.count > 0) {
+      return `Reclaim space now — ${selectedBrowseStats.count} selected (${formatBytes(selectedBrowseStats.totalBytes)})`;
+    }
+    return "Reclaim space now — Inspect drive usage and remove unneeded clutter safely";
+  }, [activeTab, cleanupCategories, cleanupSummary, selectedBrowseStats]);
+
+  const currentPathProtected = useMemo(
+    () => Boolean(currentPath && isProtectedOsPath(currentPath)),
+    [currentPath]
+  );
+
   return (
-    <div className="space-y-5">
-      {/* Page Header & Top Mode Switch */}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-semibold">Explorer &amp; Disk Cleanup</h1>
-          <p className="text-sm text-muted-foreground">
-            {activeTab === "browse"
-              ? "Inspect drives, calculate folder footprints, search deeply, and remove clutter safely."
-              : "Scan Windows temp caches, developer build artifacts, and oversized files."}
-          </p>
-        </div>
-
-        <div
-          role="tablist"
-          aria-label="Explorer mode"
-          className="inline-flex rounded-xl border border-border bg-card/80 p-1 shadow-sm"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "browse"}
-            onClick={() => switchTab("browse")}
-            className={cn(
-              "flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors",
-              activeTab === "browse"
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-            )}
+    <div className="min-w-0 space-y-5 overflow-x-hidden">
+      <ScrollGlassHeader
+        title="Explorer & Disk Cleanup"
+        tag="Storage Atlas"
+        description={
+          activeTab === "browse"
+            ? "Inspect drives, calculate folder footprints, search deeply, and remove clutter safely."
+            : "Scan Windows temp caches, developer build artifacts, and oversized files."
+        }
+        urgentCopy={<span className="block truncate">{urgentCopyText}</span>}
+        actions={
+          <div
+            role="tablist"
+            aria-label="Explorer mode"
+            className="frost-panel inline-flex shrink-0 items-center gap-1 rounded-xl p-1"
           >
-            <FolderSearch className="h-4 w-4" />
-            <span>File Explorer &amp; Size Analyzer</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "cleanup"}
-            onClick={() => switchTab("cleanup")}
-            className={cn(
-              "flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors",
-              activeTab === "cleanup"
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:bg-secondary hover:text-foreground"
-            )}
-          >
-            <Sparkles className="h-4 w-4" />
-            <span>Disk Cleanup &amp; Junk Scanner</span>
-          </button>
-        </div>
-      </div>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "browse"}
+              onClick={() => switchTab("browse")}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                activeTab === "browse"
+                  ? "bg-primary text-primary-foreground shadow-color-primary"
+                  : "text-muted-foreground hover:bg-secondary/80 hover:text-foreground"
+              )}
+            >
+              <FolderSearch className="h-4 w-4 shrink-0" />
+              <span>File Explorer</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "cleanup"}
+              onClick={() => switchTab("cleanup")}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                activeTab === "cleanup"
+                  ? "bg-primary text-primary-foreground shadow-color-primary"
+                  : "text-muted-foreground hover:bg-secondary/80 hover:text-foreground"
+              )}
+            >
+              <Sparkles className="h-4 w-4 shrink-0" />
+              <span>Disk Cleanup</span>
+            </button>
+          </div>
+        }
+      />
 
-      {/* BROWSE MODE */}
-      {activeTab === "browse" && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
-          {/* Left Sidebar: Drives + Quick Access */}
-          <aside className="space-y-4">
-            <Card className="glass">
-              <CardContent className="space-y-3 p-4">
-                <div className="flex items-center justify-between">
+      <FadeGroup className="space-y-4">
+        {/* BROWSE MODE */}
+        {activeTab === "browse" && (
+          <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
+            {/* Left Sidebar: Drives + Quick Access */}
+            <aside className="min-w-0 space-y-4">
+              <div className="frost-panel min-w-0 space-y-3 rounded-xl p-4">
+                <div className="flex items-center justify-between gap-2">
                   <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Drives
                   </h2>
                   {rootsQuery.isFetching && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
                   )}
                 </div>
 
@@ -1384,15 +1534,13 @@ export function Explorer() {
                       <p className="text-xs text-muted-foreground">No mounted drives reported.</p>
                     )}
                 </div>
-              </CardContent>
-            </Card>
+              </div>
 
-            <Card className="glass">
-              <CardContent className="space-y-2 p-4">
+              <div className="frost-panel min-w-0 space-y-2.5 rounded-xl p-4">
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                   Quick Access
                 </h2>
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   {(rootsQuery.data?.pins ?? []).map((pin) => {
                     const PinIcon = getPinIcon(pin);
                     const active = samePath(currentPath, pin.path);
@@ -1400,6 +1548,7 @@ export function Explorer() {
                       <button
                         key={`${pin.kind}-${pin.path}`}
                         type="button"
+                        aria-label={pin.label}
                         title={pin.path}
                         onClick={() =>
                           navigateToPath(pin.path, {
@@ -1408,14 +1557,21 @@ export function Explorer() {
                           })
                         }
                         className={cn(
-                          "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-xs transition-colors",
+                          "flex w-full min-w-0 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           active
-                            ? "bg-primary/10 font-medium text-primary"
-                            : "text-foreground/85 hover:bg-secondary"
+                            ? "bg-primary/12 font-medium text-primary shadow-color-primary"
+                            : "text-foreground/85 hover:bg-primary/8"
                         )}
                       >
-                        <PinIcon className="h-4 w-4 shrink-0" />
-                        <span className="truncate">{pin.label}</span>
+                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
+                          <PinIcon className="h-3.5 w-3.5" />
+                        </span>
+                        <div className="min-w-0 flex-1 space-y-0.5">
+                          <span className="block truncate font-medium">{pin.label}</span>
+                          <CodeMark className="block max-w-full truncate text-muted-foreground">
+                            {pin.path}
+                          </CodeMark>
+                        </div>
                       </button>
                     );
                   })}
@@ -1425,18 +1581,16 @@ export function Explorer() {
                       <p className="text-xs text-muted-foreground">No Quick Access pins.</p>
                     )}
                 </div>
-              </CardContent>
-            </Card>
-          </aside>
+              </div>
+            </aside>
 
-          {/* Main File Explorer Area */}
-          <div className="min-w-0 space-y-4">
-            {/* Toolbar + Breadcrumbs + Search */}
-            <Card className="glass">
-              <CardContent className="space-y-3 p-4">
+            {/* Main File Explorer Area */}
+            <div className="min-w-0 space-y-4">
+              {/* Toolbar + Breadcrumbs + Search */}
+              <div className="frost-panel min-w-0 space-y-3 rounded-xl p-4">
                 {/* Row 1: Nav buttons + Address bar + Action buttons */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1">
                     <Button
                       type="button"
                       variant="outline"
@@ -1445,6 +1599,7 @@ export function Explorer() {
                       title="Back"
                       disabled={!canGoBack}
                       onClick={handleBack}
+                      className="whitespace-nowrap shrink-0"
                     >
                       <ArrowLeft className="h-4 w-4" />
                     </Button>
@@ -1456,6 +1611,7 @@ export function Explorer() {
                       title="Forward"
                       disabled={!canGoForward}
                       onClick={handleForward}
+                      className="whitespace-nowrap shrink-0"
                     >
                       <ArrowRight className="h-4 w-4" />
                     </Button>
@@ -1467,6 +1623,7 @@ export function Explorer() {
                       title="Up to parent folder"
                       disabled={!canGoUp}
                       onClick={handleUp}
+                      className="whitespace-nowrap shrink-0"
                     >
                       <ArrowUp className="h-4 w-4" />
                     </Button>
@@ -1478,6 +1635,7 @@ export function Explorer() {
                       title="Refresh listing"
                       disabled={!currentPath || directoryQuery.isFetching}
                       onClick={handleRefresh}
+                      className="whitespace-nowrap shrink-0"
                     >
                       <RefreshCw
                         className={cn("h-4 w-4", directoryQuery.isFetching && "animate-spin")}
@@ -1485,22 +1643,30 @@ export function Explorer() {
                     </Button>
                   </div>
 
-                  <form onSubmit={handleAddressSubmit} className="flex min-w-[220px] flex-1 items-center gap-1.5">
+                  <form
+                    onSubmit={handleAddressSubmit}
+                    className="flex min-w-0 flex-1 basis-56 items-center gap-1.5"
+                  >
                     <input
                       type="text"
                       aria-label="Address bar"
                       value={addressInput}
                       onChange={(e) => setAddressInput(e.target.value)}
                       placeholder="Enter folder or file path (e.g. C:\Users)"
-                      className="h-9 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+                      className="h-9 min-w-0 w-full rounded-lg border border-input bg-background px-3 font-mono text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
-                    <Button type="submit" variant="secondary" size="sm">
+                    <Button
+                      type="submit"
+                      variant="secondary"
+                      size="sm"
+                      className="whitespace-nowrap shrink-0"
+                    >
                       Go
                     </Button>
                   </form>
 
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <label className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs hover:bg-secondary">
+                    <label className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-input bg-background px-2.5 py-1.5 text-xs font-medium hover:bg-secondary">
                       <input
                         type="checkbox"
                         checked={showHidden}
@@ -1508,7 +1674,7 @@ export function Explorer() {
                           setShowHidden(e.target.checked);
                           setSelectedBrowsePaths(new Set());
                         }}
-                        className="accent-primary"
+                        className="accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       />
                       <span>Show hidden</span>
                     </label>
@@ -1519,6 +1685,7 @@ export function Explorer() {
                       size="sm"
                       disabled={dirCountInCurrent === 0 || folderSizesMutation.isPending}
                       onClick={handleCalculateFolderSizes}
+                      className="whitespace-nowrap shrink-0"
                     >
                       {folderSizesMutation.isPending ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1538,6 +1705,7 @@ export function Explorer() {
                       size="sm"
                       disabled={!currentPath}
                       onClick={handleOpenInNativeExplorer}
+                      className="whitespace-nowrap shrink-0"
                     >
                       <ExternalLink className="h-3.5 w-3.5" />
                       <span>Open in Windows Explorer</span>
@@ -1552,7 +1720,9 @@ export function Explorer() {
                       const isLast = idx === breadcrumbs.length - 1;
                       return (
                         <span key={crumb.path} className="inline-flex items-center gap-1">
-                          {idx > 0 && <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />}
+                          {idx > 0 && (
+                            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                          )}
                           <button
                             type="button"
                             onClick={() =>
@@ -1562,9 +1732,9 @@ export function Explorer() {
                               })
                             }
                             className={cn(
-                              "rounded px-1.5 py-0.5 font-mono transition-colors",
+                              "shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                               isLast
-                                ? "bg-primary/10 font-semibold text-primary"
+                                ? "bg-primary/15 font-semibold text-primary shadow-color-primary"
                                 : "text-muted-foreground hover:bg-secondary hover:text-foreground"
                             )}
                           >
@@ -1578,7 +1748,7 @@ export function Explorer() {
 
                 {/* Row 3: Instant filter + Deep Search */}
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <div className="relative flex-1">
+                  <div className="relative min-w-0 flex-1">
                     <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                     <input
                       type="text"
@@ -1592,7 +1762,7 @@ export function Explorer() {
                         }
                       }}
                       placeholder="Filter current folder or type a query for Deep Search…"
-                      className="h-9 w-full rounded-lg border border-input bg-background pl-8 pr-8 text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+                      className="h-9 min-w-0 w-full rounded-lg border border-input bg-background pl-8 pr-8 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     />
                     {searchQuery && (
                       <button
@@ -1602,7 +1772,7 @@ export function Explorer() {
                           setSearchQuery("");
                           setDeepSearchQuery(null);
                         }}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        className="absolute right-2.5 top-1/2 shrink-0 -translate-y-1/2 whitespace-nowrap rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>
@@ -1615,6 +1785,7 @@ export function Explorer() {
                     size="sm"
                     disabled={!currentPath || !searchQuery.trim() || deepSearchMutation.isPending}
                     onClick={handleDeepSearch}
+                    className="whitespace-nowrap shrink-0"
                   >
                     {deepSearchMutation.isPending ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1624,21 +1795,21 @@ export function Explorer() {
                     <span>Deep Search</span>
                   </Button>
                 </div>
-              </CardContent>
-            </Card>
+              </div>
 
-            {/* Deep Search Results Panel */}
-            {deepSearchQuery && (
-              <Card className="glass border-primary/30">
-                <CardContent className="space-y-3 p-4">
+              {/* Deep Search Results Panel */}
+              {deepSearchQuery && (
+                <div className="frost-panel min-w-0 space-y-3 rounded-xl border-primary/30 p-4">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs">
-                      <FolderSearch className="h-4 w-4 text-primary" />
-                      <span className="font-semibold">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+                      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
+                        <FolderSearch className="h-3.5 w-3.5" />
+                      </span>
+                      <span className="font-semibold text-foreground">
                         Deep Search for &ldquo;{deepSearchQuery}&rdquo;
                       </span>
                       {deepSearchMutation.data && (
-                        <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] tabular-nums text-muted-foreground">
+                        <span className="num-hero inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary shadow-color-primary">
                           {deepSearchMutation.data.length}{" "}
                           {deepSearchMutation.data.length === 1 ? "match" : "matches"}
                         </span>
@@ -1648,28 +1819,29 @@ export function Explorer() {
                       type="button"
                       aria-label="Close deep search results"
                       onClick={() => setDeepSearchQuery(null)}
-                      className="rounded-md p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                      className="shrink-0 whitespace-nowrap rounded-md p-1 text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       <X className="h-4 w-4" />
                     </button>
                   </div>
 
                   {deepSearchMutation.isPending && (
-                    <div className="flex items-center gap-2 py-4 text-xs text-muted-foreground">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Searching recursively under <span className="font-mono">{currentPath}</span>…
+                    <div className="flex flex-wrap items-center gap-2 py-4 text-xs text-muted-foreground">
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
+                      <span>Searching recursively under</span>
+                      <CodeMark>{currentPath}</CodeMark>
                     </div>
                   )}
 
                   {deepSearchMutation.isSuccess && deepSearchMutation.data.length === 0 && (
-                    <p className="py-3 text-xs text-muted-foreground">
-                      No matching files or folders found under{" "}
-                      <span className="font-mono">{currentPath}</span>.
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5 py-3 text-xs text-muted-foreground">
+                      <span>No matching files or folders found under</span>
+                      <CodeMark>{currentPath}</CodeMark>
+                    </div>
                   )}
 
                   {deepSearchMutation.isSuccess && deepSearchMutation.data.length > 0 && (
-                    <div className="max-h-60 divide-y divide-border/60 overflow-y-auto rounded-lg border border-border/70 bg-background/50">
+                    <div className="max-h-64 space-y-1.5 overflow-y-auto overflow-x-hidden">
                       {deepSearchMutation.data.map((hit) => {
                         const HitIcon = getEntryIcon(hit);
                         return (
@@ -1677,29 +1849,26 @@ export function Explorer() {
                             key={hit.path}
                             type="button"
                             onClick={() => handleJumpFromSearch(hit)}
-                            className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs transition-colors hover:bg-primary/10"
+                            className="flex w-full min-w-0 items-center justify-between gap-3 rounded-xl bg-background/50 px-3 py-2 text-left text-xs transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                           >
-                            <div className="flex min-w-0 items-center gap-2.5">
-                              <HitIcon
-                                className={cn(
-                                  "h-4 w-4 shrink-0",
-                                  hit.is_dir ? "text-amber-500" : "text-muted-foreground"
-                                )}
-                              />
-                              <div className="min-w-0">
+                            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                              <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
+                                <HitIcon className="h-4 w-4" />
+                              </span>
+                              <div className="min-w-0 flex-1 space-y-0.5">
                                 <p className="truncate font-medium text-foreground">{hit.name}</p>
-                                <p className="truncate font-mono text-[11px] text-muted-foreground">
+                                <CodeMark className="block max-w-full break-all" title={hit.path}>
                                   {hit.path}
-                                </p>
+                                </CodeMark>
                               </div>
                             </div>
-                            <div className="flex shrink-0 items-center gap-3 tabular-nums">
-                              <span className="text-muted-foreground">
+                            <div className="flex shrink-0 items-center gap-3 whitespace-nowrap">
+                              <span className="num-hero text-muted-foreground">
                                 {!hit.is_dir || hit.size_calculated
                                   ? formatBytes(hit.size_bytes)
                                   : "Folder"}
                               </span>
-                              <span className="inline-flex items-center gap-1 text-primary">
+                              <span className="inline-flex items-center gap-1 font-medium text-primary">
                                 <CornerDownRight className="h-3.5 w-3.5" />
                                 Jump
                               </span>
@@ -1709,44 +1878,47 @@ export function Explorer() {
                       })}
                     </div>
                   )}
-                </CardContent>
-              </Card>
-            )}
+                </div>
+              )}
 
-            {/* Action / Report Banners */}
-            {browseActionError && (
-              <Card className="border-destructive/40 bg-destructive/10">
-                <CardContent className="flex items-center justify-between gap-3 py-3 text-xs text-destructive">
-                  <div className="flex items-center gap-2">
+              {/* Action / Report Banners */}
+              {browseActionError && (
+                <div className="frost-panel flex items-center justify-between gap-3 rounded-xl border-destructive/35 bg-destructive/12 px-4 py-3 text-xs text-destructive shadow-color-destructive">
+                  <div className="flex min-w-0 items-center gap-2">
                     <AlertCircle className="h-4 w-4 shrink-0" />
-                    <span>{browseActionError}</span>
+                    <span className="min-w-0 break-words">{browseActionError}</span>
                   </div>
                   <button
                     type="button"
                     aria-label="Dismiss error"
                     onClick={() => setBrowseActionError(null)}
-                    className="rounded p-1 hover:bg-destructive/10"
+                    className="shrink-0 whitespace-nowrap rounded p-1 hover:bg-destructive/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
-                </CardContent>
-              </Card>
-            )}
+                </div>
+              )}
 
-            {browseDeleteReport && (
-              <DeleteReportBanner
-                report={browseDeleteReport}
-                onDismiss={() => setBrowseDeleteReport(null)}
-              />
-            )}
+              {browseDeleteReport && (
+                <DeleteReportBanner
+                  report={browseDeleteReport}
+                  flaggedPaths={browseReportPaths}
+                  onDismiss={() => {
+                    setBrowseDeleteReport(null);
+                    setBrowseFlaggedPaths(new Set());
+                    setBrowseReportPaths([]);
+                  }}
+                />
+              )}
 
-            {highlightedEntryMissing && highlightTarget && (
-              <Card className="border-warning/40 bg-warning/10">
-                <CardContent className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
-                  <span className="text-foreground">
-                    Target <span className="font-mono font-medium">{highlightTarget.name}</span> was not
-                    found in this listing
-                    {!showHidden ? " — it may be hidden." : "."}
+              {highlightedEntryMissing && highlightTarget && (
+                <div className="frost-panel flex flex-wrap items-center justify-between gap-2 rounded-xl border-warning/35 bg-warning/10 px-4 py-2.5 text-xs shadow-color-warning">
+                  <span className="flex flex-wrap items-center gap-1.5 text-foreground">
+                    <span>Target</span>
+                    <CodeMark>{highlightTarget.name}</CodeMark>
+                    <span>
+                      was not found in this listing{!showHidden ? " — it may be hidden." : "."}
+                    </span>
                   </span>
                   {!showHidden && (
                     <Button
@@ -1754,43 +1926,40 @@ export function Explorer() {
                       variant="outline"
                       size="sm"
                       onClick={() => setShowHidden(true)}
+                      className="whitespace-nowrap shrink-0"
                     >
                       Show hidden files
                     </Button>
                   )}
-                </CardContent>
-              </Card>
-            )}
+                </div>
+              )}
 
-            {listing?.truncated && (
-              <Card className="border-warning/40 bg-warning/10">
-                <CardContent className="flex items-center gap-2 py-2.5 text-xs text-muted-foreground">
+              {listing?.truncated && (
+                <div className="frost-panel flex items-center gap-2 rounded-xl border-warning/35 bg-warning/10 px-4 py-2.5 text-xs text-muted-foreground shadow-color-warning">
                   <TriangleAlert className="h-4 w-4 shrink-0 text-warning" />
                   <span>
                     Directory listing was truncated for responsiveness. Use the filter or Deep Search to
                     narrow specific entries.
                   </span>
-                </CardContent>
-              </Card>
-            )}
+                </div>
+              )}
 
-            {/* Bulk Selection Action Bar */}
-            {selectedBrowseStats.count > 0 && (
-              <Card className="border-primary/40 bg-primary/5">
-                <CardContent className="flex flex-col gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+              {/* Bulk Selection Action Bar */}
+              {selectedBrowseStats.count > 0 && (
+                <div className="frost-panel flex flex-col gap-3 rounded-xl border-primary/35 bg-primary/8 px-4 py-3 shadow-color-primary sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-semibold text-foreground tabular-nums">
+                    <span className="num-hero font-semibold text-foreground">
                       {selectedBrowseStats.count}{" "}
                       {selectedBrowseStats.count === 1 ? "item" : "items"} selected
                     </span>
-                    <span className="text-muted-foreground tabular-nums">
+                    <span className="num-hero text-muted-foreground">
                       · {formatBytes(selectedBrowseStats.totalBytes)}
                       {selectedBrowseStats.hasUncalculatedFolders ? " (+ uncalculated folders)" : ""}
                     </span>
                     <button
                       type="button"
                       onClick={() => setSelectedBrowsePaths(new Set())}
-                      className="ml-1 text-primary hover:underline"
+                      className="ml-1 shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
                       Clear
                     </button>
@@ -1800,16 +1969,16 @@ export function Explorer() {
                     <div
                       role="group"
                       aria-label="Deletion method"
-                      className="inline-flex rounded-lg border border-input bg-background p-0.5 text-xs"
+                      className="inline-flex shrink-0 rounded-lg border border-input bg-background p-0.5 text-xs"
                     >
                       <button
                         type="button"
                         aria-pressed={browseRecycleBin}
                         onClick={() => setBrowseRecycleBin(true)}
                         className={cn(
-                          "rounded-md px-2.5 py-1 transition-colors",
+                          "shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           browseRecycleBin
-                            ? "bg-primary text-primary-foreground font-medium"
+                            ? "bg-primary font-medium text-primary-foreground shadow-color-primary"
                             : "text-muted-foreground hover:text-foreground"
                         )}
                       >
@@ -1820,9 +1989,9 @@ export function Explorer() {
                         aria-pressed={!browseRecycleBin}
                         onClick={() => setBrowseRecycleBin(false)}
                         className={cn(
-                          "rounded-md px-2.5 py-1 transition-colors",
+                          "shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                           !browseRecycleBin
-                            ? "bg-destructive text-destructive-foreground font-medium"
+                            ? "bg-destructive font-medium text-destructive-foreground shadow-color-destructive"
                             : "text-muted-foreground hover:text-foreground"
                         )}
                       >
@@ -1830,12 +1999,12 @@ export function Explorer() {
                       </button>
                     </div>
 
-                    <label className="flex cursor-pointer items-center gap-1.5 text-xs">
+                    <label className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs font-medium">
                       <input
                         type="checkbox"
                         checked={browseDryRun}
                         onChange={(e) => setBrowseDryRun(e.target.checked)}
-                        className="accent-primary"
+                        className="accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       />
                       <span>Dry-Run</span>
                     </label>
@@ -1846,130 +2015,149 @@ export function Explorer() {
                       size="sm"
                       disabled={deleteBrowseMutation.isPending}
                       onClick={() => openBrowseDeleteModal(Array.from(selectedBrowsePaths))}
+                      className="whitespace-nowrap shrink-0"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       <span>Clean / Delete Selected</span>
                     </Button>
                   </div>
-                </CardContent>
-              </Card>
-            )}
-
-            {/* Directory Listing Table */}
-            <Card className="glass overflow-hidden">
-              {directoryQuery.isLoading ? (
-                <div className="flex h-48 items-center justify-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Loading directory…
                 </div>
-              ) : directoryQuery.isError ? (
-                <CardContent className="flex flex-col items-start gap-3 py-6 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="flex items-center gap-2.5 text-sm text-destructive">
-                    <AlertCircle className="h-5 w-5 shrink-0" />
-                    <div>
-                      <p className="font-medium">Unable to open path</p>
-                      <p className="font-mono text-xs text-muted-foreground">
-                        {directoryQuery.error instanceof Error
-                          ? directoryQuery.error.message
-                          : "Unknown directory error"}
-                      </p>
-                    </div>
-                  </div>
-                  <Button type="button" variant="outline" size="sm" onClick={handleRefresh}>
-                    Retry
-                  </Button>
-                </CardContent>
-              ) : (
-                <>
-                  <div className="flex items-center justify-between border-b border-border/60 px-4 py-2 text-xs text-muted-foreground tabular-nums">
-                    <span>
-                      Showing {visibleEntries.length} of {listing?.entries.length ?? 0}{" "}
-                      {(listing?.entries.length ?? 0) === 1 ? "entry" : "entries"}
-                    </span>
-                    {listing && listing.total_size_bytes > 0 && (
-                      <span>Known total: {formatBytes(listing.total_size_bytes)}</span>
-                    )}
-                  </div>
+              )}
 
-                  {visibleEntries.length === 0 ? (
-                    <div className="py-12 text-center text-sm text-muted-foreground">
-                      {searchQuery.trim()
-                        ? `No entries match "${searchQuery.trim()}" in this folder. Try Deep Search to scan subdirectories.`
-                        : "This folder is empty."}
+              {/* Directory Listing (Responsive Frosted Flex/Grid List) */}
+              <div className="frost-panel min-w-0 space-y-3 rounded-xl p-4">
+                {directoryQuery.isLoading ? (
+                  <div className="flex h-48 items-center justify-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                    Loading directory…
+                  </div>
+                ) : directoryQuery.isError ? (
+                  <div className="flex flex-col items-start gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 items-center gap-2.5 text-sm text-destructive">
+                      <AlertCircle className="h-5 w-5 shrink-0" />
+                      <div className="min-w-0 space-y-1">
+                        <p className="font-medium">Unable to open path</p>
+                        <CodeMark className="block max-w-full break-all">
+                          {directoryQuery.error instanceof Error
+                            ? directoryQuery.error.message
+                            : "Unknown directory error"}
+                        </CodeMark>
+                      </div>
                     </div>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full border-collapse text-left text-xs">
-                        <thead>
-                          <tr className="border-b border-border/60 bg-muted/40 text-[11px] uppercase tracking-wider text-muted-foreground">
-                            <th className="w-10 px-3 py-2.5">
-                              <input
-                                ref={selectAllRef}
-                                type="checkbox"
-                                aria-label="Select all visible entries"
-                                checked={allVisibleSelected}
-                                onChange={toggleBrowseSelectAll}
-                                className="h-4 w-4 rounded border-input accent-primary"
-                              />
-                            </th>
-                            <th className="px-3 py-2.5">
-                              <button
-                                type="button"
-                                onClick={() => toggleSort("name")}
-                                className="inline-flex items-center gap-1 font-semibold hover:text-foreground"
-                              >
-                                <span>Name</span>
-                                {sortColumn === "name" ? (
-                                  sortDirection === "asc" ? (
-                                    <ArrowUp className="h-3 w-3" />
-                                  ) : (
-                                    <ArrowDown className="h-3 w-3" />
-                                  )
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleRefresh}
+                      className="whitespace-nowrap shrink-0"
+                    >
+                      Retry
+                    </Button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="num-hero">
+                          Showing {visibleEntries.length} of {listing?.entries.length ?? 0}{" "}
+                          {(listing?.entries.length ?? 0) === 1 ? "entry" : "entries"}
+                        </span>
+                        {currentPathProtected && (
+                          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-warning/35 bg-warning/12 px-2.5 py-0.5 text-xs font-medium text-warning shadow-color-warning">
+                            <ShieldAlert className="h-3.5 w-3.5" />
+                            Protected OS path — locked
+                          </span>
+                        )}
+                      </div>
+                      {listing && listing.total_size_bytes > 0 && (
+                        <span className="num-hero font-medium text-foreground">
+                          Known total: {formatBytes(listing.total_size_bytes)}
+                        </span>
+                      )}
+                    </div>
+
+                    {visibleEntries.length === 0 ? (
+                      <div className="py-12 text-center text-sm text-muted-foreground">
+                        {searchQuery.trim()
+                          ? `No entries match "${searchQuery.trim()}" in this folder. Try Deep Search to scan subdirectories.`
+                          : "This folder is empty."}
+                      </div>
+                    ) : (
+                      <div className="min-w-0 space-y-2">
+                        {/* Responsive Sort & Select-All Header */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/45 px-3 py-2 text-xs text-muted-foreground md:grid md:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-center md:gap-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <input
+                              ref={selectAllRef}
+                              type="checkbox"
+                              aria-label="Select all visible entries"
+                              checked={allVisibleSelected}
+                              onChange={toggleBrowseSelectAll}
+                              className="h-4 w-4 shrink-0 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => toggleSort("name")}
+                              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wider hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <span>Name</span>
+                              {sortColumn === "name" ? (
+                                sortDirection === "asc" ? (
+                                  <ArrowUp className="h-3.5 w-3.5 text-primary" />
                                 ) : (
-                                  <ArrowUpDown className="h-3 w-3 opacity-50" />
-                                )}
-                              </button>
-                            </th>
-                            <th className="px-3 py-2.5">
-                              <button
-                                type="button"
-                                onClick={() => toggleSort("modified")}
-                                className="inline-flex items-center gap-1 font-semibold hover:text-foreground"
-                              >
-                                <span>Modified</span>
-                                {sortColumn === "modified" ? (
-                                  sortDirection === "asc" ? (
-                                    <ArrowUp className="h-3 w-3" />
-                                  ) : (
-                                    <ArrowDown className="h-3 w-3" />
-                                  )
+                                  <ArrowDown className="h-3.5 w-3.5 text-primary" />
+                                )
+                              ) : (
+                                <ArrowUpDown className="h-3.5 w-3.5 opacity-50" />
+                              )}
+                            </button>
+                          </div>
+
+                          <div className="min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => toggleSort("modified")}
+                              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wider hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <span>Modified</span>
+                              {sortColumn === "modified" ? (
+                                sortDirection === "asc" ? (
+                                  <ArrowUp className="h-3.5 w-3.5 text-primary" />
                                 ) : (
-                                  <ArrowUpDown className="h-3 w-3 opacity-50" />
-                                )}
-                              </button>
-                            </th>
-                            <th className="min-w-[180px] px-3 py-2.5 text-right">
-                              <button
-                                type="button"
-                                onClick={() => toggleSort("size")}
-                                className="inline-flex items-center justify-end gap-1 font-semibold hover:text-foreground"
-                              >
-                                <span>Size</span>
-                                {sortColumn === "size" ? (
-                                  sortDirection === "asc" ? (
-                                    <ArrowUp className="h-3 w-3" />
-                                  ) : (
-                                    <ArrowDown className="h-3 w-3" />
-                                  )
+                                  <ArrowDown className="h-3.5 w-3.5 text-primary" />
+                                )
+                              ) : (
+                                <ArrowUpDown className="h-3.5 w-3.5 opacity-50" />
+                              )}
+                            </button>
+                          </div>
+
+                          <div className="min-w-0 md:text-right">
+                            <button
+                              type="button"
+                              onClick={() => toggleSort("size")}
+                              className="inline-flex shrink-0 items-center justify-end gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wider hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                            >
+                              <span>Size</span>
+                              {sortColumn === "size" ? (
+                                sortDirection === "asc" ? (
+                                  <ArrowUp className="h-3.5 w-3.5 text-primary" />
                                 ) : (
-                                  <ArrowUpDown className="h-3 w-3 opacity-50" />
-                                )}
-                              </button>
-                            </th>
-                            <th className="px-3 py-2.5 text-right font-semibold">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-border/50">
+                                  <ArrowDown className="h-3.5 w-3.5 text-primary" />
+                                )
+                              ) : (
+                                <ArrowUpDown className="h-3.5 w-3.5 opacity-50" />
+                              )}
+                            </button>
+                          </div>
+
+                          <div className="hidden text-right text-xs font-semibold uppercase tracking-wider md:block">
+                            Actions
+                          </div>
+                        </div>
+
+                        {/* Responsive Rows */}
+                        <div role="list" className="min-w-0 space-y-1.5">
                           {visibleEntries.map((entry) => {
                             const EntryIcon = getEntryIcon(entry);
                             const checked = selectedBrowsePaths.has(entry.path);
@@ -1978,6 +2166,11 @@ export function Explorer() {
                                 (entry.name.toLowerCase() === highlightTarget.name.toLowerCase() ||
                                   samePath(entry.path, highlightTarget.path))
                             );
+                            const isFlagged = browseFlaggedPaths.has(
+                              normalizeWinPath(entry.path).toLowerCase()
+                            );
+                            const isProtected =
+                              entry.is_system || isProtectedOsPath(entry.path);
                             const effectiveSize = getEffectiveSize(entry);
                             const sizePct =
                               effectiveSize.bytes !== null && maxVisibleSize > 0
@@ -1985,114 +2178,123 @@ export function Explorer() {
                                 : null;
 
                             return (
-                              <tr
+                              <div
                                 key={entry.path}
+                                role="listitem"
+                                data-entry-row="true"
                                 data-highlighted={isHighlighted ? "true" : undefined}
                                 aria-current={isHighlighted ? "true" : undefined}
                                 className={cn(
-                                  "transition-colors hover:bg-secondary/40",
-                                  checked && "bg-primary/5",
-                                  isHighlighted && "bg-primary/10 ring-1 ring-inset ring-primary/50"
+                                  "grid min-w-0 grid-cols-1 gap-2.5 rounded-xl bg-background/45 px-3 py-2.5 text-xs transition-colors hover:bg-primary/8 md:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-center md:gap-3",
+                                  checked && "bg-primary/8 ring-1 ring-primary/25",
+                                  isHighlighted &&
+                                    "bg-primary/12 ring-1 ring-primary/50 shadow-color-primary"
                                 )}
                               >
-                                <td className="px-3 py-2.5">
+                                {/* Column 1: Checkbox + Icon chip + Name & Badges */}
+                                <div className="flex min-w-0 items-center gap-2.5">
                                   <input
                                     type="checkbox"
                                     aria-label={`Select ${entry.name}`}
                                     checked={checked}
                                     onChange={() => toggleBrowsePath(entry.path)}
-                                    className="h-4 w-4 rounded border-input accent-primary"
+                                    className="h-4 w-4 shrink-0 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                   />
-                                </td>
-
-                                <td className="max-w-[340px] px-3 py-2.5">
-                                  <div className="flex items-center gap-2.5">
-                                    <EntryIcon
-                                      className={cn(
-                                        "h-4 w-4 shrink-0",
-                                        entry.is_dir ? "text-amber-500" : "text-muted-foreground"
+                                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
+                                    <EntryIcon className="h-4 w-4" />
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                      {entry.is_dir ? (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            navigateToPath(entry.path, {
+                                              recordHistory: true,
+                                              explicitHighlight: null,
+                                            })
+                                          }
+                                          className={cn(
+                                            "max-w-full shrink-0 truncate whitespace-nowrap rounded text-left font-medium text-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                                            isFlagged && "strike-highlight"
+                                          )}
+                                        >
+                                          {entry.name}
+                                        </button>
+                                      ) : (
+                                        <span
+                                          className={cn(
+                                            "truncate font-medium text-foreground",
+                                            isFlagged && "strike-highlight"
+                                          )}
+                                        >
+                                          {entry.name}
+                                        </span>
                                       )}
-                                    />
-                                    <div className="min-w-0">
-                                      <div className="flex flex-wrap items-center gap-1.5">
-                                        {entry.is_dir ? (
-                                          <button
-                                            type="button"
-                                            onClick={() =>
-                                              navigateToPath(entry.path, {
-                                                recordHistory: true,
-                                                explicitHighlight: null,
-                                              })
-                                            }
-                                            className="truncate text-left font-medium text-foreground hover:text-primary hover:underline"
-                                          >
-                                            {entry.name}
-                                          </button>
-                                        ) : (
-                                          <span className="truncate font-medium text-foreground">
-                                            {entry.name}
-                                          </span>
-                                        )}
 
-                                        {entry.is_hidden && (
-                                          <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                                            Hidden
-                                          </span>
-                                        )}
-                                        {entry.is_system && (
-                                          <span className="rounded border border-warning/40 bg-warning/10 px-1.5 py-0.5 text-[10px] font-medium text-warning">
-                                            System
-                                          </span>
-                                        )}
-                                        {isHighlighted && (
-                                          <span className="rounded border border-primary/40 bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
-                                            Target
-                                          </span>
-                                        )}
-                                      </div>
-                                      {entry.is_dir && entry.item_count !== null && (
-                                        <p className="text-[11px] text-muted-foreground tabular-nums">
-                                          {entry.item_count}{" "}
-                                          {entry.item_count === 1 ? "item" : "items"}
-                                        </p>
+                                      {entry.is_hidden && (
+                                        <span className="shrink-0 whitespace-nowrap rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                                          Hidden
+                                        </span>
+                                      )}
+                                      {entry.is_system && (
+                                        <span className="shrink-0 whitespace-nowrap rounded-full border border-warning/35 bg-warning/12 px-2 py-0.5 text-xs font-medium text-warning shadow-color-warning">
+                                          System
+                                        </span>
+                                      )}
+                                      {isProtected && (
+                                        <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-destructive/35 bg-destructive/12 px-2 py-0.5 text-xs font-medium text-destructive shadow-color-destructive">
+                                          <ShieldAlert className="h-3 w-3" />
+                                          Protected OS path — locked
+                                        </span>
+                                      )}
+                                      {isHighlighted && (
+                                        <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/35 bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary shadow-color-primary">
+                                          Target
+                                        </span>
                                       )}
                                     </div>
+                                    {entry.is_dir && entry.item_count !== null && (
+                                      <p className="num-hero text-xs text-muted-foreground">
+                                        {entry.item_count}{" "}
+                                        {entry.item_count === 1 ? "item" : "items"}
+                                      </p>
+                                    )}
                                   </div>
-                                </td>
+                                </div>
 
-                                <td className="whitespace-nowrap px-3 py-2.5 text-muted-foreground tabular-nums">
+                                {/* Column 2: Modified date */}
+                                <div className="num-hero min-w-0 pl-7 text-xs text-muted-foreground md:pl-0">
                                   {formatModifiedDate(entry.modified_at)}
-                                </td>
+                                </div>
 
-                                <td className="px-3 py-2.5 text-right tabular-nums">
+                                {/* Column 3: Size breakdown */}
+                                <div className="min-w-0 pl-7 md:pl-0 md:text-right">
                                   {effectiveSize.bytes !== null ? (
                                     <div className="space-y-1">
-                                      <div className="flex items-center justify-end gap-1.5">
-                                        <span className="font-medium text-foreground">
+                                      <div className="flex items-center gap-1.5 md:justify-end">
+                                        <span className="num-hero font-medium text-foreground">
                                           {formatBytes(effectiveSize.bytes)}
                                         </span>
                                         {effectiveSize.truncated && (
                                           <span
                                             title="Folder traversal limit reached; size is a lower bound"
-                                            className="rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground"
+                                            className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground"
                                           >
                                             +
                                           </span>
                                         )}
                                         {sizePct !== null && (
-                                          <span className="w-10 text-[11px] text-muted-foreground">
+                                          <span className="num-hero w-10 text-xs text-muted-foreground">
                                             {sizePct > 0 && sizePct < 1
                                               ? "<1%"
                                               : `${Math.round(sizePct)}%`}
                                           </span>
                                         )}
                                       </div>
-                                      <div className="ml-auto h-1.5 w-32 overflow-hidden rounded-full bg-muted">
+                                      <div className="h-1.5 w-full max-w-[128px] overflow-hidden rounded-full bg-muted md:ml-auto">
                                         <div
-                                          className={cn(
-                                            "h-full rounded-full transition-all",
-                                            entry.is_dir ? "bg-amber-500" : "bg-primary"
-                                          )}
+                                          className="h-full rounded-full bg-primary shadow-color-primary transition-all"
                                           style={{ width: `${sizePct ?? 0}%` }}
                                         />
                                       </div>
@@ -2100,84 +2302,83 @@ export function Explorer() {
                                   ) : (
                                     <span className="text-muted-foreground">—</span>
                                   )}
-                                </td>
+                                </div>
 
-                                <td className="whitespace-nowrap px-3 py-2.5 text-right">
-                                  <div className="inline-flex items-center justify-end gap-1.5">
-                                    {entry.is_dir ? (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          navigateToPath(entry.path, {
-                                            recordHistory: true,
-                                            explicitHighlight: null,
-                                          })
-                                        }
-                                        className="inline-flex items-center gap-1 rounded-md border border-input px-2 py-1 text-xs hover:bg-accent hover:text-accent-foreground"
-                                      >
-                                        <FolderOpen className="h-3.5 w-3.5" />
-                                        <span>Open</span>
-                                      </button>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleLaunchFile(entry.path)}
-                                        className="inline-flex items-center gap-1 rounded-md border border-input px-2 py-1 text-xs hover:bg-accent hover:text-accent-foreground"
-                                      >
-                                        <Play className="h-3.5 w-3.5" />
-                                        <span>Launch</span>
-                                      </button>
-                                    )}
-
+                                {/* Column 4: Actions */}
+                                <div className="flex shrink-0 flex-wrap items-center gap-1.5 pl-7 md:justify-end md:pl-0">
+                                  {entry.is_dir ? (
                                     <button
                                       type="button"
-                                      aria-label={`Delete ${entry.name}`}
-                                      onClick={() => openBrowseDeleteModal([entry.path])}
-                                      className="inline-flex items-center gap-1 rounded-md border border-input px-2 py-1 text-xs transition-colors hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
+                                      onClick={() =>
+                                        navigateToPath(entry.path, {
+                                          recordHistory: true,
+                                          explicitHighlight: null,
+                                        })
+                                      }
+                                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-input bg-background/60 px-2.5 py-1 text-xs font-medium transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                     >
-                                      <Trash2 className="h-3.5 w-3.5" />
-                                      <span>Delete</span>
+                                      <FolderOpen className="h-3.5 w-3.5" />
+                                      <span>Open</span>
                                     </button>
-                                  </div>
-                                </td>
-                              </tr>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleLaunchFile(entry.path)}
+                                      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-input bg-background/60 px-2.5 py-1 text-xs font-medium transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    >
+                                      <Play className="h-3.5 w-3.5" />
+                                      <span>Launch</span>
+                                    </button>
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    aria-label={`Delete ${entry.name}`}
+                                    disabled={isProtected}
+                                    title={isProtected ? "Protected OS path — locked" : undefined}
+                                    onClick={() => openBrowseDeleteModal([entry.path])}
+                                    className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-input bg-background/60 px-2.5 py-1 text-xs font-medium transition-colors hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                    <span>Delete</span>
+                                  </button>
+                                </div>
+                              </div>
                             );
                           })}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </>
-              )}
-            </Card>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {/* DISK CLEANUP & JUNK SCANNER MODE */}
-      {activeTab === "cleanup" && (
-        <div className="space-y-4">
-          {/* Scan Controls Card */}
-          <Card className="glass">
-            <CardContent className="flex flex-col gap-4 p-4 lg:flex-row lg:items-center lg:justify-between">
+        {/* DISK CLEANUP & JUNK SCANNER MODE */}
+        {activeTab === "cleanup" && (
+          <div className="min-w-0 space-y-4">
+            {/* Scan Controls Card */}
+            <div className="frost-panel flex min-w-0 flex-col gap-4 rounded-xl p-4 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex flex-wrap items-center gap-4">
-                <label className="flex cursor-pointer items-center gap-2 text-xs font-medium">
+                <label className="flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap text-xs font-medium">
                   <input
                     type="checkbox"
                     checked={includeDevCaches}
                     onChange={(e) => setIncludeDevCaches(e.target.checked)}
-                    className="h-4 w-4 rounded border-input accent-primary"
+                    className="h-4 w-4 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
                   <span>Include Developer Caches</span>
                 </label>
 
-                <label className="flex items-center gap-2 text-xs">
+                <label className="flex shrink-0 items-center gap-2 whitespace-nowrap text-xs">
                   <span className="font-medium text-muted-foreground">Large File Threshold</span>
                   <select
                     aria-label="Large File Threshold"
                     value={String(minLargeFileMb)}
                     onChange={(e) => setMinLargeFileMb(Number(e.target.value))}
-                    className="h-8 rounded-lg border border-input bg-background px-2.5 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-ring"
+                    className="num-hero h-8 rounded-lg border border-input bg-background px-2.5 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {LARGE_FILE_THRESHOLDS_MB.map((mb) => (
                       <option key={mb} value={mb}>
@@ -2204,6 +2405,7 @@ export function Explorer() {
                         }
                         setSelectedCleanupPaths(safe);
                       }}
+                      className="whitespace-nowrap shrink-0"
                     >
                       Select safe only
                     </Button>
@@ -2213,6 +2415,7 @@ export function Explorer() {
                       size="sm"
                       onClick={() => setSelectedCleanupPaths(new Set())}
                       disabled={selectedCleanupPaths.size === 0}
+                      className="whitespace-nowrap shrink-0"
                     >
                       Clear
                     </Button>
@@ -2228,6 +2431,7 @@ export function Explorer() {
                       thresholdMb: minLargeFileMb,
                     })
                   }
+                  className="whitespace-nowrap shrink-0"
                 >
                   {scanCleanupMutation.isPending ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -2241,177 +2445,206 @@ export function Explorer() {
                   </span>
                 </Button>
               </div>
-            </CardContent>
-          </Card>
+            </div>
 
-          {scanCleanupMutation.isError && (
-            <Card className="border-destructive/40 bg-destructive/10">
-              <CardContent className="flex items-center gap-2.5 py-3 text-xs text-destructive">
+            {scanCleanupMutation.isError && (
+              <div className="frost-panel flex items-center gap-2.5 rounded-xl border-destructive/35 bg-destructive/12 px-4 py-3 text-xs text-destructive shadow-color-destructive">
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 <span>
                   {scanCleanupMutation.error instanceof Error
                     ? scanCleanupMutation.error.message
                     : "Disk cleanup scan failed"}
                 </span>
-              </CardContent>
-            </Card>
-          )}
+              </div>
+            )}
 
-          {cleanTargetsMutation.isError && (
-            <Card className="border-destructive/40 bg-destructive/10">
-              <CardContent className="flex items-center gap-2.5 py-3 text-xs text-destructive">
+            {cleanTargetsMutation.isError && (
+              <div className="frost-panel flex items-center gap-2.5 rounded-xl border-destructive/35 bg-destructive/12 px-4 py-3 text-xs text-destructive shadow-color-destructive">
                 <AlertCircle className="h-4 w-4 shrink-0" />
                 <span>
                   {cleanTargetsMutation.error instanceof Error
                     ? cleanTargetsMutation.error.message
                     : "Disk cleanup execution failed"}
                 </span>
-              </CardContent>
-            </Card>
-          )}
-
-          {cleanupReport && (
-            <DeleteReportBanner
-              report={cleanupReport}
-              onDismiss={() => setCleanupReport(null)}
-            />
-          )}
-
-          {scanCleanupMutation.isPending && (
-            <div className="flex h-40 items-center justify-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              Scanning Windows temp folders, caches, and large files…
-            </div>
-          )}
-
-          {!scanCleanupMutation.isPending && cleanupCategories === null && (
-            <Card className="glass">
-              <CardContent className="py-12 text-center text-sm text-muted-foreground">
-                Configure scan options above and click{" "}
-                <span className="font-medium text-foreground">Scan System Junk &amp; Large Files</span>{" "}
-                to discover reclaimable disk space.
-              </CardContent>
-            </Card>
-          )}
-
-          {!scanCleanupMutation.isPending &&
-            cleanupCategories !== null &&
-            cleanupCategories.length === 0 && (
-              <Card className="glass">
-                <CardContent className="py-12 text-center text-sm text-muted-foreground">
-                  No reclaimable junk or large files matched your scan settings.
-                </CardContent>
-              </Card>
+              </div>
             )}
 
-          {!scanCleanupMutation.isPending && cleanupCategories && cleanupCategories.length > 0 && (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
-                <span>
-                  Found {cleanupSummary.totalItems} items across {cleanupCategories.length}{" "}
-                  categories · {formatBytes(cleanupSummary.totalReclaimable)} total reclaimable
-                </span>
-                <span>
-                  Selected: {selectedCleanupPaths.size} items ·{" "}
-                  {formatBytes(cleanupSummary.selectedBytes)}
-                </span>
-              </div>
+            {cleanupReport && (
+              <DeleteReportBanner
+                report={cleanupReport}
+                flaggedPaths={cleanupReportPaths}
+                onDismiss={() => {
+                  setCleanupReport(null);
+                  setCleanupFlaggedPaths(new Set());
+                  setCleanupReportPaths([]);
+                }}
+              />
+            )}
 
-              <div className="space-y-3">
-                {cleanupCategories.map((cat) => (
-                  <CleanupCategoryCard
-                    key={cat.id}
-                    category={cat}
-                    expanded={expandedCategories.has(cat.id)}
-                    selectedPaths={selectedCleanupPaths}
-                    onToggleExpand={() => {
-                      setExpandedCategories((prev) => {
-                        const next = new Set(prev);
-                        if (next.has(cat.id)) next.delete(cat.id);
-                        else next.add(cat.id);
-                        return next;
-                      });
-                    }}
-                    onToggleCategory={() => {
-                      setSelectedCleanupPaths((prev) => {
-                        const next = new Set(prev);
-                        const allSelected =
-                          cat.items.length > 0 && cat.items.every((i) => next.has(i.path));
-                        if (allSelected) {
-                          for (const item of cat.items) next.delete(item.path);
-                        } else {
-                          for (const item of cat.items) next.add(item.path);
-                        }
-                        return next;
-                      });
-                    }}
-                    onToggleItem={(path) => {
-                      setSelectedCleanupPaths((prev) => {
-                        const next = new Set(prev);
-                        if (next.has(path)) next.delete(path);
-                        else next.add(path);
-                        return next;
-                      });
-                    }}
-                    onJumpToTarget={handleJumpFromCleanup}
-                  />
-                ))}
+            {scanCleanupMutation.isPending && (
+              <div className="flex h-40 items-center justify-center gap-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                Scanning Windows temp folders, caches, and large files…
               </div>
+            )}
 
-              {/* Bulk Clean Footer */}
-              <Card className="glass-strong sticky bottom-3 border-border/80 shadow-lg">
-                <CardContent className="flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between">
-                  <div className="text-xs tabular-nums">
-                    <span className="font-semibold text-foreground">
-                      {selectedCleanupPaths.size}{" "}
-                      {selectedCleanupPaths.size === 1 ? "target" : "targets"} selected
-                    </span>
-                    <span className="ml-2 text-muted-foreground">
-                      · {formatBytes(cleanupSummary.selectedBytes)} reclaimable
-                    </span>
+            {!scanCleanupMutation.isPending && cleanupCategories === null && (
+              <div className="frost-panel rounded-xl py-12 text-center text-sm text-muted-foreground">
+                Configure scan options above and click{" "}
+                <span className="font-medium text-foreground">
+                  Scan System Junk &amp; Large Files
+                </span>{" "}
+                to discover reclaimable disk space.
+              </div>
+            )}
+
+            {!scanCleanupMutation.isPending &&
+              cleanupCategories !== null &&
+              cleanupCategories.length === 0 && (
+                <div className="frost-panel rounded-xl py-12 text-center text-sm text-muted-foreground">
+                  No reclaimable junk or large files matched your scan settings.
+                </div>
+              )}
+
+            {!scanCleanupMutation.isPending &&
+              cleanupCategories &&
+              cleanupCategories.length > 0 && (
+                <>
+                  {/* Cleanup Metrics KPI Strip */}
+                  <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="frost-panel min-w-0 rounded-xl p-4">
+                      <p className="text-xs font-medium text-muted-foreground">
+                        Total Reclaimable
+                      </p>
+                      <p className="num-hero mt-1 text-xl font-semibold text-primary">
+                        {formatBytes(cleanupSummary.totalReclaimable)}
+                      </p>
+                      <p className="num-hero mt-0.5 text-xs text-muted-foreground">
+                        {cleanupCategories.length}{" "}
+                        {cleanupCategories.length === 1 ? "category" : "categories"} scanned
+                      </p>
+                    </div>
+                    <div className="frost-panel min-w-0 rounded-xl p-4">
+                      <p className="text-xs font-medium text-muted-foreground">
+                        Items Discovered
+                      </p>
+                      <p className="num-hero mt-1 text-xl font-semibold text-foreground">
+                        {cleanupSummary.totalItems}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Targets ready for review
+                      </p>
+                    </div>
+                    <div className="frost-panel min-w-0 rounded-xl p-4">
+                      <p className="text-xs font-medium text-muted-foreground">
+                        Selected to Free
+                      </p>
+                      <p className="num-hero mt-1 text-xl font-semibold text-foreground">
+                        {formatBytes(cleanupSummary.selectedBytes)}
+                      </p>
+                      <p className="num-hero mt-0.5 text-xs text-muted-foreground">
+                        {selectedCleanupPaths.size}{" "}
+                        {selectedCleanupPaths.size === 1 ? "target" : "targets"} selected
+                      </p>
+                    </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-4">
-                    <label className="flex cursor-pointer items-center gap-1.5 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={cleanupRecycleBin}
-                        onChange={(e) => setCleanupRecycleBin(e.target.checked)}
-                        className="h-4 w-4 rounded border-input accent-primary"
+                  <div className="space-y-3">
+                    {cleanupCategories.map((cat) => (
+                      <CleanupCategoryCard
+                        key={cat.id}
+                        category={cat}
+                        expanded={expandedCategories.has(cat.id)}
+                        selectedPaths={selectedCleanupPaths}
+                        flaggedPaths={cleanupFlaggedPaths}
+                        onToggleExpand={() => {
+                          setExpandedCategories((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(cat.id)) next.delete(cat.id);
+                            else next.add(cat.id);
+                            return next;
+                          });
+                        }}
+                        onToggleCategory={() => {
+                          setSelectedCleanupPaths((prev) => {
+                            const next = new Set(prev);
+                            const allSelected =
+                              cat.items.length > 0 && cat.items.every((i) => next.has(i.path));
+                            if (allSelected) {
+                              for (const item of cat.items) next.delete(item.path);
+                            } else {
+                              for (const item of cat.items) next.add(item.path);
+                            }
+                            return next;
+                          });
+                        }}
+                        onToggleItem={(path) => {
+                          setSelectedCleanupPaths((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(path)) next.delete(path);
+                            else next.add(path);
+                            return next;
+                          });
+                        }}
+                        onJumpToTarget={handleJumpFromCleanup}
                       />
-                      <span>Move to Recycle Bin</span>
-                    </label>
-
-                    <label className="flex cursor-pointer items-center gap-1.5 text-xs">
-                      <input
-                        type="checkbox"
-                        checked={cleanupDryRun}
-                        onChange={(e) => setCleanupDryRun(e.target.checked)}
-                        className="h-4 w-4 rounded border-input accent-primary"
-                      />
-                      <span>Dry-Run</span>
-                    </label>
-
-                    <Button
-                      type="button"
-                      variant={cleanupDryRun ? "default" : "destructive"}
-                      disabled={selectedCleanupPaths.size === 0 || cleanTargetsMutation.isPending}
-                      onClick={openCleanupDeleteModal}
-                    >
-                      {cleanTargetsMutation.isPending ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Trash2 className="h-4 w-4" />
-                      )}
-                      <span>Free Selected Space</span>
-                    </Button>
+                    ))}
                   </div>
-                </CardContent>
-              </Card>
-            </>
-          )}
-        </div>
-      )}
+
+                  {/* Bulk Clean Footer */}
+                  <div className="glass-strong sticky bottom-3 flex flex-col gap-3 rounded-xl border border-border/30 px-4 py-3.5 shadow-frost sm:flex-row sm:items-center sm:justify-between">
+                    <div className="num-hero text-xs">
+                      <span className="font-semibold text-foreground">
+                        {selectedCleanupPaths.size}{" "}
+                        {selectedCleanupPaths.size === 1 ? "target" : "targets"} selected
+                      </span>
+                      <span className="ml-2 text-muted-foreground">
+                        · {formatBytes(cleanupSummary.selectedBytes)} reclaimable
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-4">
+                      <label className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs font-medium">
+                        <input
+                          type="checkbox"
+                          checked={cleanupRecycleBin}
+                          onChange={(e) => setCleanupRecycleBin(e.target.checked)}
+                          className="h-4 w-4 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                        <span>Move to Recycle Bin</span>
+                      </label>
+
+                      <label className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs font-medium">
+                        <input
+                          type="checkbox"
+                          checked={cleanupDryRun}
+                          onChange={(e) => setCleanupDryRun(e.target.checked)}
+                          className="h-4 w-4 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        />
+                        <span>Dry-Run</span>
+                      </label>
+
+                      <Button
+                        type="button"
+                        variant={cleanupDryRun ? "default" : "destructive"}
+                        disabled={selectedCleanupPaths.size === 0 || cleanTargetsMutation.isPending}
+                        onClick={openCleanupDeleteModal}
+                        className="whitespace-nowrap shrink-0"
+                      >
+                        {cleanTargetsMutation.isPending ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-4 w-4" />
+                        )}
+                        <span>Free Selected Space</span>
+                      </Button>
+                    </div>
+                  </div>
+                </>
+              )}
+          </div>
+        )}
+      </FadeGroup>
 
       {/* Safety Confirmation Modal */}
       {deleteModal && (

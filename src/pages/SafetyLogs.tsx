@@ -11,14 +11,17 @@ import {
   Loader2,
   RefreshCw,
   Search,
+  ShieldAlert,
   ShieldCheck,
   ShieldPlus,
   SlidersHorizontal,
   XCircle,
+  type LucideIcon,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CodeMark, FadeGroup, ScrollGlassHeader } from "@/components/ui/code-mark";
 import { commands } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import type { SafetySettings } from "@/types/system";
@@ -76,20 +79,75 @@ function PanelError({
   onRetry: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-3.5 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-start gap-2.5">
+    <div className="frost-panel flex min-w-0 flex-col gap-3 rounded-xl border-destructive/40 bg-destructive/10 p-3.5 shadow-color-destructive sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-start gap-2.5">
         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
         <div className="min-w-0">
-          <p className="text-xs font-medium text-foreground">{title}</p>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-xs font-semibold text-foreground">{title}</p>
+          <p className="break-words text-xs font-normal text-muted-foreground">
             {error instanceof Error ? error.message : String(error ?? "Unknown error")}
           </p>
         </div>
       </div>
-      <Button variant="outline" size="sm" onClick={onRetry} className="shrink-0 self-start sm:self-center">
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={onRetry}
+        className="whitespace-nowrap shrink-0 self-start focus-visible:ring-2 focus-visible:ring-ring sm:self-center"
+      >
         Retry
       </Button>
     </div>
+  );
+}
+
+function SafetyKpiCard({
+  icon: Icon,
+  label,
+  value,
+  sub,
+  badgeLabel,
+  badgeTone,
+}: {
+  icon: LucideIcon;
+  label: string;
+  value: number;
+  sub: string;
+  badgeLabel?: string;
+  badgeTone?: "success" | "warning" | "destructive";
+}) {
+  const badgeClass =
+    badgeTone === "destructive"
+      ? "bg-destructive/15 text-destructive shadow-color-destructive"
+      : badgeTone === "warning"
+        ? "bg-warning/15 text-warning shadow-color-warning"
+        : "bg-success/15 text-success shadow-color-success";
+
+  return (
+    <Card className="frost-panel min-w-0">
+      <CardContent className="flex min-w-0 flex-col justify-between gap-2 p-4">
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary shadow-color-primary">
+            <Icon className="h-4 w-4" />
+          </div>
+          {badgeLabel ? (
+            <span
+              className={cn(
+                "inline-flex shrink-0 items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium",
+                badgeClass
+              )}
+            >
+              {badgeLabel}
+            </span>
+          ) : null}
+        </div>
+        <div className="min-w-0">
+          <p className="truncate text-xs font-medium text-muted-foreground">{label}</p>
+          <p className="num-hero mt-0.5 text-2xl text-foreground">{value}</p>
+          <p className="mt-0.5 truncate text-xs font-normal text-muted-foreground">{sub}</p>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -108,18 +166,22 @@ function GuardrailToggle({
   emphasis?: "warning";
   onToggle: () => void;
 }) {
-  const activeTrack =
-    emphasis === "warning" && checked
-      ? "bg-warning border-warning"
-      : checked
-        ? "bg-primary border-primary"
-        : "bg-muted border-input";
+  const activeTrack = checked
+    ? "bg-primary border-primary shadow-color-primary"
+    : "bg-muted border-input";
 
   return (
-    <div className="flex items-center justify-between gap-4 rounded-lg border border-border/60 bg-background/40 p-3.5">
-      <div className="min-w-0 space-y-0.5">
-        <p className="text-sm font-medium text-foreground">{label}</p>
-        <p className="text-xs text-muted-foreground">{description}</p>
+    <div className="frost-panel flex min-w-0 items-center justify-between gap-3 rounded-xl p-3.5">
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <p className="text-sm font-medium text-foreground">{label}</p>
+          {emphasis === "warning" && checked ? (
+            <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning shadow-color-warning">
+              Simulation active
+            </span>
+          ) : null}
+        </div>
+        <p className="text-xs font-normal text-muted-foreground">{description}</p>
       </div>
       <button
         type="button"
@@ -129,7 +191,7 @@ function GuardrailToggle({
         disabled={disabled}
         onClick={onToggle}
         className={cn(
-          "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+          "relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center whitespace-nowrap rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
           activeTrack
         )}
       >
@@ -251,6 +313,19 @@ export function SafetyLogs() {
   const backups = backupsQuery.data ?? [];
   const logs = useMemo(() => actionLogsQuery.data ?? [], [actionLogsQuery.data]);
 
+  const activeGuardrailCount = useMemo(() => {
+    const settings = safetySettingsQuery.data;
+    if (!settings) return 0;
+    return [settings.use_recycle_bin, settings.auto_reg_backup, settings.dry_run_mode].filter(
+      Boolean
+    ).length;
+  }, [safetySettingsQuery.data]);
+
+  const failureCount = useMemo(
+    () => logs.filter((entry) => !entry.success).length,
+    [logs]
+  );
+
   const availableActionTypes = useMemo(() => {
     const unique = new Set(logs.map((entry) => entry.action_type));
     return Array.from(unique).sort((a, b) => a.localeCompare(b));
@@ -271,434 +346,498 @@ export function SafetyLogs() {
     });
   }, [logs, actionTypeFilter, searchQuery]);
 
+  const urgentHeaderCopy = safetySettingsQuery.data?.dry_run_mode
+    ? "Simulation active — Protect system first with a restore point before switching to live cleanup."
+    : failureCount > 0
+      ? `Action required: ${failureCount} failed audit ${failureCount === 1 ? "event" : "events"} recorded — Protect system first before retrying.`
+      : "Protect system first — Create a restore point and verify .reg auto-backup before system edits.";
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Safety &amp; Audit Logs</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Windows System Restore checkpoints, safety guardrails, .reg backup vault, and full action audit trail.
-          </p>
-        </div>
+    <div className="min-w-0 space-y-6">
+      <ScrollGlassHeader
+        title="Safety & Audit Logs"
+        tag={safetySettingsQuery.data?.dry_run_mode ? "Dry-Run Active" : "Guarded"}
+        description="Windows System Restore checkpoints, safety guardrails, .reg backup vault, and full action audit trail."
+        urgentCopy={urgentHeaderCopy}
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={refreshAll}
+            disabled={isAnyFetching}
+            className="whitespace-nowrap shrink-0 focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", isAnyFetching && "animate-spin")} />
+            Refresh All
+          </Button>
+        }
+      />
 
-        <Button variant="outline" size="sm" onClick={refreshAll} disabled={isAnyFetching}>
-          <RefreshCw className={cn("h-3.5 w-3.5", isAnyFetching && "animate-spin")} />
-          Refresh All
-        </Button>
-      </div>
-
-      {safetySettingsQuery.data?.dry_run_mode && (
-        <div
-          role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-warning/40 bg-warning/10 px-4 py-3 text-xs text-foreground"
-        >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-          <div>
-            <span className="font-semibold">Dry-Run Simulation Mode is active.</span> Destructive cleanup,
-            leftover deletion, and registry fixes will preview actions without modifying files or registry keys.
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
-        {/* Safety Guardrails */}
-        <Card className="glass xl:col-span-5">
-          <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
-            <div className="flex items-center gap-2">
-              <SlidersHorizontal className="h-4 w-4 text-primary" />
-              <CardTitle className="text-base font-semibold text-foreground">Safety Guardrails</CardTitle>
+      <FadeGroup className="space-y-6">
+        {safetySettingsQuery.data?.dry_run_mode && (
+          <div
+            role="status"
+            className="frost-panel flex min-w-0 items-start gap-2.5 rounded-xl border-warning/40 bg-warning/10 px-4 py-3 text-xs font-normal text-foreground shadow-color-warning"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+            <div className="min-w-0">
+              <span className="font-semibold">Dry-Run Simulation Mode is active.</span> Destructive
+              cleanup, leftover deletion, and registry fixes will preview actions without modifying
+              files or registry keys.
             </div>
-            {updateSettingsMutation.isPending && (
-              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Saving…
+          </div>
+        )}
+
+        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <SafetyKpiCard
+            icon={SlidersHorizontal}
+            label="Guardrails Enabled"
+            value={activeGuardrailCount}
+            sub="Out of 3 protection rules"
+            badgeLabel={activeGuardrailCount >= 2 ? "Protected" : "Action required"}
+            badgeTone={activeGuardrailCount >= 2 ? "success" : "warning"}
+          />
+          <SafetyKpiCard
+            icon={ShieldPlus}
+            label="Restore Checkpoints"
+            value={restorePoints.length}
+            sub="Windows System Restore"
+            badgeLabel={restorePoints.length > 0 ? "Ready" : "Protect system first"}
+            badgeTone={restorePoints.length > 0 ? "success" : "warning"}
+          />
+          <SafetyKpiCard
+            icon={FileCode2}
+            label=".reg Backup Vault"
+            value={backups.length}
+            sub="Exported registry snapshots"
+          />
+          <SafetyKpiCard
+            icon={ShieldAlert}
+            label="Audit Failures"
+            value={failureCount}
+            sub={`${logs.length} total recorded events`}
+            badgeLabel={failureCount > 0 ? "Action required" : "All clear"}
+            badgeTone={failureCount > 0 ? "destructive" : "success"}
+          />
+        </div>
+
+        <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-12">
+          {/* Safety Guardrails */}
+          <Card className="frost-panel min-w-0 xl:col-span-5">
+            <CardHeader className="flex-row items-center justify-between gap-2 space-y-0 pb-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary shadow-color-primary">
+                  <SlidersHorizontal className="h-4 w-4" />
+                </div>
+                <CardTitle className="truncate text-base font-semibold text-foreground">
+                  Safety Guardrails
+                </CardTitle>
+              </div>
+              {updateSettingsMutation.isPending && (
+                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                  Saving…
+                </span>
+              )}
+            </CardHeader>
+            <CardContent className="min-w-0 space-y-3">
+              {safetySettingsQuery.isLoading && (
+                <div className="flex h-36 items-center justify-center text-sm text-muted-foreground">
+                  Loading safety settings…
+                </div>
+              )}
+
+              {safetySettingsQuery.isError && (
+                <PanelError
+                  title="Failed to load safety guardrails"
+                  error={safetySettingsQuery.error}
+                  onRetry={() => safetySettingsQuery.refetch()}
+                />
+              )}
+
+              {settingsError && (
+                <div className="frost-panel flex min-w-0 items-center gap-2 rounded-xl border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive shadow-color-destructive">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  <span className="min-w-0 break-words">{settingsError}</span>
+                </div>
+              )}
+
+              {safetySettingsQuery.data && (
+                <div className="min-w-0 space-y-3">
+                  {GUARDRAIL_OPTIONS.map((option) => (
+                    <GuardrailToggle
+                      key={option.key}
+                      label={option.label}
+                      description={option.description}
+                      checked={safetySettingsQuery.data[option.key]}
+                      disabled={updateSettingsMutation.isPending}
+                      emphasis={option.emphasis}
+                      onToggle={() => handleToggleSetting(option.key)}
+                    />
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* System Restore Points */}
+          <Card className="frost-panel min-w-0 xl:col-span-7">
+            <CardHeader className="flex-row items-center justify-between gap-2 space-y-0 pb-3">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary shadow-color-primary">
+                  <ShieldPlus className="h-4 w-4" />
+                </div>
+                <CardTitle className="truncate text-base font-semibold text-foreground">
+                  System Restore Points
+                </CardTitle>
+              </div>
+              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary shadow-color-primary">
+                <span className="num-hero">{restorePoints.length}</span>{" "}
+                {restorePoints.length === 1 ? "point" : "points"}
               </span>
-            )}
+            </CardHeader>
+            <CardContent className="min-w-0 space-y-4">
+              <form
+                onSubmit={handleCreateRestore}
+                className="flex min-w-0 flex-col gap-2 sm:flex-row"
+              >
+                <input
+                  type="text"
+                  aria-label="Restore point description"
+                  value={restoreDescription}
+                  onChange={(e) => setRestoreDescription(e.target.value)}
+                  placeholder="Protect system first — describe checkpoint (e.g. Before registry cleanup)"
+                  className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                <Button
+                  type="submit"
+                  className="whitespace-nowrap shrink-0 focus-visible:ring-2 focus-visible:ring-ring"
+                  disabled={createRestoreMutation.isPending || restoreDescription.trim().length === 0}
+                >
+                  {createRestoreMutation.isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <ShieldCheck className="h-4 w-4" />
+                  )}
+                  {createRestoreMutation.isPending ? "Creating…" : "Create Restore Point"}
+                </Button>
+              </form>
+
+              {restoreFeedback && (
+                <div
+                  role="status"
+                  className={cn(
+                    "frost-panel flex min-w-0 items-start gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-normal",
+                    restoreFeedback.kind === "success" &&
+                      "border-success/40 bg-success/10 text-foreground shadow-color-success",
+                    restoreFeedback.kind === "warning" &&
+                      "border-warning/40 bg-warning/10 text-foreground shadow-color-warning",
+                    restoreFeedback.kind === "error" &&
+                      "border-destructive/40 bg-destructive/10 text-destructive shadow-color-destructive"
+                  )}
+                >
+                  {restoreFeedback.kind === "success" && (
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
+                  )}
+                  {restoreFeedback.kind === "warning" && (
+                    <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+                  )}
+                  {restoreFeedback.kind === "error" && (
+                    <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+                  )}
+                  <span className="min-w-0 break-words">{restoreFeedback.message}</span>
+                </div>
+              )}
+
+              {restorePointsQuery.isLoading && (
+                <div className="flex h-28 items-center justify-center text-sm text-muted-foreground">
+                  Querying Windows Restore Points…
+                </div>
+              )}
+
+              {restorePointsQuery.isError && (
+                <PanelError
+                  title="Unable to enumerate Windows Restore Points (may require Administrator privileges)"
+                  error={restorePointsQuery.error}
+                  onRetry={() => restorePointsQuery.refetch()}
+                />
+              )}
+
+              {!restorePointsQuery.isLoading &&
+                !restorePointsQuery.isError &&
+                restorePoints.length === 0 && (
+                  <div className="frost-panel rounded-xl px-4 py-6 text-center text-xs font-normal text-muted-foreground">
+                    No Windows System Restore points found. System Restore may be disabled for your
+                    system drive or require elevated Administrator privileges to query.
+                  </div>
+                )}
+
+              {!restorePointsQuery.isLoading &&
+                !restorePointsQuery.isError &&
+                restorePoints.length > 0 && (
+                  <div className="min-w-0 space-y-3">
+                    {restorePoints.map((rp) => (
+                      <div
+                        key={rp.sequence_number}
+                        className="frost-panel flex min-w-0 flex-col justify-between gap-2 rounded-xl p-3.5 sm:flex-row sm:items-center"
+                      >
+                        <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                          <span className="num-hero shrink-0 font-mono text-xs text-primary">
+                            #{rp.sequence_number}
+                          </span>
+                          <span className="min-w-0 break-words text-sm font-medium text-foreground">
+                            {rp.description}
+                          </span>
+                        </div>
+                        <div className="flex min-w-0 flex-wrap items-center gap-2.5 sm:shrink-0">
+                          <CodeMark>{rp.restore_point_type}</CodeMark>
+                          <span
+                            className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground tabular-nums"
+                            title={rp.creation_time}
+                          >
+                            <Clock className="h-3 w-3 shrink-0" />
+                            {formatTimestamp(rp.creation_time)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* .reg Backup Vault */}
+        <Card className="frost-panel min-w-0">
+          <CardHeader className="flex-row items-center justify-between gap-3 space-y-0 pb-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary shadow-color-primary">
+                <FileCode2 className="h-4 w-4" />
+              </div>
+              <div className="min-w-0">
+                <CardTitle className="text-base font-semibold text-foreground">
+                  .reg Backup Vault
+                </CardTitle>
+                <p className="text-xs font-normal text-muted-foreground">
+                  Automatic and manual registry snapshots exported before edits or removals.
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary shadow-color-primary">
+              <span className="num-hero">{backups.length}</span>{" "}
+              {backups.length === 1 ? "backup" : "backups"}
+            </span>
           </CardHeader>
-          <CardContent className="space-y-3">
-            {safetySettingsQuery.isLoading && (
-              <div className="flex h-36 items-center justify-center text-sm text-muted-foreground">
-                Loading safety settings…
+          <CardContent className="min-w-0">
+            {backupsQuery.isLoading && (
+              <div className="flex h-24 items-center justify-center text-sm text-muted-foreground">
+                Loading .reg backup vault…
               </div>
             )}
 
-            {safetySettingsQuery.isError && (
+            {backupsQuery.isError && (
               <PanelError
-                title="Failed to load safety guardrails"
-                error={safetySettingsQuery.error}
-                onRetry={() => safetySettingsQuery.refetch()}
+                title="Failed to load registry backups"
+                error={backupsQuery.error}
+                onRetry={() => backupsQuery.refetch()}
               />
             )}
 
-            {settingsError && (
-              <div className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs text-destructive">
-                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                <span>{settingsError}</span>
+            {!backupsQuery.isLoading && !backupsQuery.isError && backups.length === 0 && (
+              <div className="frost-panel rounded-xl px-4 py-6 text-center text-xs font-normal text-muted-foreground">
+                No .reg registry backups recorded yet. Snapshots appear here when Sentinel backs up
+                or fixes registry keys.
               </div>
             )}
 
-            {safetySettingsQuery.data && (
-              <div className="space-y-2.5">
-                {GUARDRAIL_OPTIONS.map((option) => (
-                  <GuardrailToggle
-                    key={option.key}
-                    label={option.label}
-                    description={option.description}
-                    checked={safetySettingsQuery.data[option.key]}
-                    disabled={updateSettingsMutation.isPending}
-                    emphasis={option.emphasis}
-                    onToggle={() => handleToggleSetting(option.key)}
-                  />
+            {!backupsQuery.isLoading && !backupsQuery.isError && backups.length > 0 && (
+              <div className="min-w-0 space-y-3">
+                {backups.map((backup) => (
+                  <div
+                    key={backup.id}
+                    className="frost-panel flex min-w-0 flex-col justify-between gap-3 rounded-xl p-3.5 lg:flex-row lg:items-center"
+                  >
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground tabular-nums">
+                          <Clock className="h-3 w-3 shrink-0" />
+                          {formatTimestamp(backup.created_at)}
+                        </span>
+                        <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary shadow-color-primary">
+                          {backup.reason}
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <CodeMark className="inline-block max-w-full font-medium text-foreground">
+                          {backup.registry_path}
+                        </CodeMark>
+                      </div>
+                      <div className="min-w-0">
+                        <CodeMark className="inline-block max-w-full text-muted-foreground">
+                          {backup.backup_file}
+                        </CodeMark>
+                      </div>
+                    </div>
+
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="whitespace-nowrap shrink-0 self-start focus-visible:ring-2 focus-visible:ring-ring lg:self-center"
+                      onClick={() =>
+                        navigate(
+                          `/registry?path=${encodeURIComponent(backup.registry_path)}&tab=editor`
+                        )
+                      }
+                    >
+                      <BookMarked className="h-3.5 w-3.5" />
+                      Inspect Key
+                    </Button>
+                  </div>
                 ))}
               </div>
             )}
           </CardContent>
         </Card>
 
-        {/* System Restore Points */}
-        <Card className="glass xl:col-span-7">
-          <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
-            <div className="flex items-center gap-2">
-              <ShieldPlus className="h-4 w-4 text-primary" />
-              <div>
-                <CardTitle className="text-base font-semibold text-foreground">
-                  System Restore Points
-                </CardTitle>
+        {/* Audit Trail */}
+        <Card className="frost-panel min-w-0">
+          <CardHeader className="min-w-0 space-y-3 pb-3">
+            <div className="flex min-w-0 flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary shadow-color-primary">
+                  <History className="h-4 w-4" />
+                </div>
+                <div className="min-w-0">
+                  <CardTitle className="text-base font-semibold text-foreground">
+                    Audit Trail
+                  </CardTitle>
+                  <p className="text-xs font-normal text-muted-foreground">
+                    Chronological log of Sentinel actions, outcomes, and target paths.
+                  </p>
+                </div>
               </div>
+              <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
+                Showing <span className="num-hero text-foreground">{filteredLogs.length}</span> of{" "}
+                <span className="num-hero text-foreground">{logs.length}</span> entries
+              </span>
             </div>
-            <span className="rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
-              {restorePoints.length} {restorePoints.length === 1 ? "point" : "points"}
-            </span>
+
+            <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="search"
+                  aria-label="Search audit logs"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search target, detail, or action type…"
+                  className="h-9 w-full min-w-0 rounded-lg border border-input bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </div>
+
+              <select
+                aria-label="Filter by action type"
+                value={actionTypeFilter}
+                onChange={(e) => setActionTypeFilter(e.target.value)}
+                className="h-9 min-w-0 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-56"
+              >
+                <option value="all">All action types</option>
+                {availableActionTypes.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            </div>
           </CardHeader>
-          <CardContent className="space-y-4">
-            <form onSubmit={handleCreateRestore} className="flex flex-col gap-2 sm:flex-row">
-              <input
-                type="text"
-                aria-label="Restore point description"
-                value={restoreDescription}
-                onChange={(e) => setRestoreDescription(e.target.value)}
-                placeholder="Describe checkpoint (e.g. Before registry cleanup)"
-                className="h-9 flex-1 rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-              <Button
-                type="submit"
-                disabled={createRestoreMutation.isPending || restoreDescription.trim().length === 0}
-              >
-                {createRestoreMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <ShieldCheck className="h-4 w-4" />
-                )}
-                {createRestoreMutation.isPending ? "Creating…" : "Create Restore Point"}
-              </Button>
-            </form>
 
-            {restoreFeedback && (
-              <div
-                role="status"
-                className={cn(
-                  "flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-xs",
-                  restoreFeedback.kind === "success" &&
-                    "border-success/40 bg-success/10 text-foreground",
-                  restoreFeedback.kind === "warning" &&
-                    "border-warning/40 bg-warning/10 text-foreground",
-                  restoreFeedback.kind === "error" &&
-                    "border-destructive/40 bg-destructive/10 text-destructive"
-                )}
-              >
-                {restoreFeedback.kind === "success" && (
-                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-                )}
-                {restoreFeedback.kind === "warning" && (
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
-                )}
-                {restoreFeedback.kind === "error" && (
-                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
-                )}
-                <span>{restoreFeedback.message}</span>
-              </div>
-            )}
-
-            {restorePointsQuery.isLoading && (
+          <CardContent className="min-w-0">
+            {actionLogsQuery.isLoading && (
               <div className="flex h-28 items-center justify-center text-sm text-muted-foreground">
-                Querying Windows Restore Points…
+                Loading audit trail…
               </div>
             )}
 
-            {restorePointsQuery.isError && (
+            {actionLogsQuery.isError && (
               <PanelError
-                title="Unable to enumerate Windows Restore Points (may require Administrator privileges)"
-                error={restorePointsQuery.error}
-                onRetry={() => restorePointsQuery.refetch()}
+                title="Failed to load audit logs"
+                error={actionLogsQuery.error}
+                onRetry={() => actionLogsQuery.refetch()}
               />
             )}
 
-            {!restorePointsQuery.isLoading && !restorePointsQuery.isError && restorePoints.length === 0 && (
-              <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground">
-                No Windows System Restore points found. System Restore may be disabled for your system drive or
-                require elevated Administrator privileges to query.
+            {!actionLogsQuery.isLoading && !actionLogsQuery.isError && logs.length === 0 && (
+              <div className="frost-panel rounded-xl px-4 py-8 text-center text-xs font-normal text-muted-foreground">
+                No audit log entries recorded yet.
               </div>
             )}
 
-            {!restorePointsQuery.isLoading && !restorePointsQuery.isError && restorePoints.length > 0 && (
-              <div className="overflow-x-auto rounded-lg border border-border/60">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-border/60 bg-secondary/40 text-muted-foreground">
-                    <tr>
-                      <th className="px-3 py-2 font-medium">Seq #</th>
-                      <th className="px-3 py-2 font-medium">Description</th>
-                      <th className="px-3 py-2 font-medium">Type</th>
-                      <th className="px-3 py-2 font-medium">Created</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border/50">
-                    {restorePoints.map((rp) => (
-                      <tr key={rp.sequence_number} className="hover:bg-secondary/30">
-                        <td className="px-3 py-2 font-mono font-medium tabular-nums">
-                          #{rp.sequence_number}
-                        </td>
-                        <td className="px-3 py-2 font-medium text-foreground">{rp.description}</td>
-                        <td className="px-3 py-2">
-                          <span className="rounded border border-border bg-background/70 px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
-                            {rp.restore_point_type}
+            {!actionLogsQuery.isLoading &&
+              !actionLogsQuery.isError &&
+              logs.length > 0 &&
+              filteredLogs.length === 0 && (
+                <div className="frost-panel flex flex-col items-center gap-2 rounded-xl px-4 py-8 text-center text-xs font-normal text-muted-foreground">
+                  <span>No audit log entries match the active filters.</span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="whitespace-nowrap shrink-0 focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => {
+                      setActionTypeFilter("all");
+                      setSearchQuery("");
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                </div>
+              )}
+
+            {!actionLogsQuery.isLoading && !actionLogsQuery.isError && filteredLogs.length > 0 && (
+              <div className="min-w-0 space-y-3">
+                {filteredLogs.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="frost-panel min-w-0 space-y-2.5 rounded-xl p-3.5"
+                  >
+                    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        {entry.success ? (
+                          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-success/15 px-2.5 py-0.5 text-xs font-medium text-success shadow-color-success">
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                            OK
                           </span>
-                        </td>
-                        <td
-                          className="whitespace-nowrap px-3 py-2 text-muted-foreground tabular-nums"
-                          title={rp.creation_time}
-                        >
-                          {formatTimestamp(rp.creation_time)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        ) : (
+                          <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-destructive/15 px-2.5 py-0.5 text-xs font-medium text-destructive shadow-color-destructive">
+                            <XCircle className="h-3.5 w-3.5 shrink-0" />
+                            Failed
+                          </span>
+                        )}
+                        <CodeMark>{entry.action_type}</CodeMark>
+                      </div>
+                      <span
+                        className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground tabular-nums"
+                        title={entry.occurred_at}
+                      >
+                        <Clock className="h-3 w-3 shrink-0" />
+                        {formatTimestamp(entry.occurred_at)}
+                      </span>
+                    </div>
+
+                    <div className="grid min-w-0 grid-cols-1 gap-2 md:grid-cols-12 md:items-start">
+                      <div className="min-w-0 md:col-span-7">
+                        <CodeMark className="inline-block max-w-full">{entry.target}</CodeMark>
+                      </div>
+                      <p className="min-w-0 break-words text-xs font-normal text-muted-foreground md:col-span-5 md:text-right">
+                        {entry.detail || "—"}
+                      </p>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </CardContent>
         </Card>
-      </div>
-
-      {/* .reg Backup Vault */}
-      <Card className="glass">
-        <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
-          <div className="flex items-center gap-2">
-            <FileCode2 className="h-4 w-4 text-primary" />
-            <div>
-              <CardTitle className="text-base font-semibold text-foreground">.reg Backup Vault</CardTitle>
-              <p className="text-xs text-muted-foreground">
-                Automatic and manual registry snapshots exported before edits or removals.
-              </p>
-            </div>
-          </div>
-          <span className="rounded-full border border-border bg-secondary/70 px-2.5 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
-            {backups.length} {backups.length === 1 ? "backup" : "backups"}
-          </span>
-        </CardHeader>
-        <CardContent>
-          {backupsQuery.isLoading && (
-            <div className="flex h-24 items-center justify-center text-sm text-muted-foreground">
-              Loading .reg backup vault…
-            </div>
-          )}
-
-          {backupsQuery.isError && (
-            <PanelError
-              title="Failed to load registry backups"
-              error={backupsQuery.error}
-              onRetry={() => backupsQuery.refetch()}
-            />
-          )}
-
-          {!backupsQuery.isLoading && !backupsQuery.isError && backups.length === 0 && (
-            <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground">
-              No .reg registry backups recorded yet. Snapshots appear here when Sentinel backs up or fixes registry keys.
-            </div>
-          )}
-
-          {!backupsQuery.isLoading && !backupsQuery.isError && backups.length > 0 && (
-            <div className="space-y-2.5">
-              {backups.map((backup) => (
-                <div
-                  key={backup.id}
-                  className="flex flex-col justify-between gap-3 rounded-lg border border-border/60 bg-background/40 p-3.5 lg:flex-row lg:items-center"
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
-                        <Clock className="h-3 w-3" />
-                        {formatTimestamp(backup.created_at)}
-                      </span>
-                      <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
-                        {backup.reason}
-                      </span>
-                    </div>
-                    <p className="break-all font-mono text-xs font-medium text-foreground">
-                      {backup.registry_path}
-                    </p>
-                    <p className="break-all font-mono text-[11px] text-muted-foreground">
-                      {backup.backup_file}
-                    </p>
-                  </div>
-
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="shrink-0 self-start lg:self-center"
-                    onClick={() =>
-                      navigate(`/registry?path=${encodeURIComponent(backup.registry_path)}&tab=editor`)
-                    }
-                  >
-                    <BookMarked className="h-3.5 w-3.5" />
-                    Inspect Key
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Audit Trail */}
-      <Card className="glass">
-        <CardHeader className="space-y-3 pb-3">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-2">
-              <History className="h-4 w-4 text-primary" />
-              <div>
-                <CardTitle className="text-base font-semibold text-foreground">Audit Trail</CardTitle>
-                <p className="text-xs text-muted-foreground">
-                  Chronological log of Sentinel actions, outcomes, and target paths.
-                </p>
-              </div>
-            </div>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              Showing {filteredLogs.length} of {logs.length} entries
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="search"
-                aria-label="Search audit logs"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search target, detail, or action type…"
-                className="h-9 w-full rounded-lg border border-input bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
-
-            <select
-              aria-label="Filter by action type"
-              value={actionTypeFilter}
-              onChange={(e) => setActionTypeFilter(e.target.value)}
-              className="h-9 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-56"
-            >
-              <option value="all">All action types</option>
-              {availableActionTypes.map((type) => (
-                <option key={type} value={type}>
-                  {type}
-                </option>
-              ))}
-            </select>
-          </div>
-        </CardHeader>
-
-        <CardContent>
-          {actionLogsQuery.isLoading && (
-            <div className="flex h-28 items-center justify-center text-sm text-muted-foreground">
-              Loading audit trail…
-            </div>
-          )}
-
-          {actionLogsQuery.isError && (
-            <PanelError
-              title="Failed to load audit logs"
-              error={actionLogsQuery.error}
-              onRetry={() => actionLogsQuery.refetch()}
-            />
-          )}
-
-          {!actionLogsQuery.isLoading && !actionLogsQuery.isError && logs.length === 0 && (
-            <div className="rounded-lg border border-dashed border-border px-4 py-8 text-center text-xs text-muted-foreground">
-              No audit log entries recorded yet.
-            </div>
-          )}
-
-          {!actionLogsQuery.isLoading &&
-            !actionLogsQuery.isError &&
-            logs.length > 0 &&
-            filteredLogs.length === 0 && (
-              <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed border-border px-4 py-8 text-center text-xs text-muted-foreground">
-                <span>No audit log entries match the active filters.</span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setActionTypeFilter("all");
-                    setSearchQuery("");
-                  }}
-                >
-                  Clear filters
-                </Button>
-              </div>
-            )}
-
-          {!actionLogsQuery.isLoading && !actionLogsQuery.isError && filteredLogs.length > 0 && (
-            <div className="overflow-x-auto rounded-lg border border-border/60">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-border/60 bg-secondary/40 text-muted-foreground">
-                  <tr>
-                    <th className="px-3 py-2 font-medium">Timestamp</th>
-                    <th className="px-3 py-2 font-medium">Status</th>
-                    <th className="px-3 py-2 font-medium">Action</th>
-                    <th className="px-3 py-2 font-medium">Target</th>
-                    <th className="px-3 py-2 font-medium">Detail</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-border/50">
-                  {filteredLogs.map((entry) => (
-                    <tr key={entry.id} className="align-top hover:bg-secondary/30">
-                      <td
-                        className="whitespace-nowrap px-3 py-2.5 text-muted-foreground tabular-nums"
-                        title={entry.occurred_at}
-                      >
-                        {formatTimestamp(entry.occurred_at)}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2.5">
-                        {entry.success ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success">
-                            <CheckCircle2 className="h-3 w-3" />
-                            OK
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-destructive/40 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive">
-                            <XCircle className="h-3 w-3" />
-                            Failed
-                          </span>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-2.5">
-                        <span className="rounded border border-border bg-background/70 px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-                          {entry.action_type}
-                        </span>
-                      </td>
-                      <td className="max-w-xs break-all px-3 py-2.5 font-mono text-foreground">
-                        {entry.target}
-                      </td>
-                      <td className="max-w-sm px-3 py-2.5 text-muted-foreground">
-                        {entry.detail || "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      </FadeGroup>
     </div>
   );
 }

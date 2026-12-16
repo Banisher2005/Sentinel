@@ -26,7 +26,7 @@ import {
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { CodeMark, FadeGroup, ScrollGlassHeader } from "@/components/ui/code-mark";
 import { commands } from "@/lib/tauri";
 import { cn, formatBytes } from "@/lib/utils";
 import type {
@@ -81,9 +81,9 @@ const ISSUE_TYPE_LABELS: Record<string, string> = {
 const SEVERITY_FILTERS: readonly SeverityFilter[] = ["all", "critical", "warning", "safe"];
 
 const SEVERITY_STYLES: Record<RegistryIssue["severity"], string> = {
-  safe: "text-success border-success/40 bg-success/10",
-  warning: "text-warning border-warning/40 bg-warning/10",
-  critical: "text-destructive border-destructive/40 bg-destructive/10",
+  safe: "text-success border-success/40 bg-success/10 shadow-color-success",
+  warning: "text-warning border-warning/40 bg-warning/10 shadow-color-warning",
+  critical: "text-destructive border-destructive/40 bg-destructive/10 shadow-color-destructive",
 };
 
 const SEVERITY_ICON = {
@@ -100,15 +100,6 @@ const EDITABLE_VALUE_TYPES = [
   "REG_MULTI_SZ",
 ] as const;
 
-const VALUE_TYPE_BADGE_STYLES: Record<string, string> = {
-  REG_SZ: "border-primary/30 bg-primary/10 text-primary",
-  REG_EXPAND_SZ: "border-primary/30 bg-primary/10 text-primary",
-  REG_MULTI_SZ: "border-primary/30 bg-primary/10 text-primary",
-  REG_DWORD: "border-warning/40 bg-warning/10 text-warning",
-  REG_QWORD: "border-warning/40 bg-warning/10 text-warning",
-  REG_BINARY: "border-border bg-secondary text-secondary-foreground",
-};
-
 interface EditorBanner {
   tone: "success" | "error" | "info";
   title: string;
@@ -119,6 +110,11 @@ interface EditorBanner {
 type DeleteTarget =
   | { kind: "key"; path: string }
   | { kind: "value"; path: string; name: string };
+
+interface CleanTargetSummary {
+  id: number;
+  registry_path: string;
+}
 
 function getErrorMessage(err: unknown): string {
   if (err instanceof Error && err.message) return err.message;
@@ -207,11 +203,13 @@ function validateRegistryValueData(valueType: string, data: string): string | nu
 function ModalFrame({
   title,
   subtitle,
+  subtitleIsCode = false,
   onClose,
   children,
 }: {
   title: string;
   subtitle?: string;
+  subtitleIsCode?: boolean;
   onClose: () => void;
   children: React.ReactNode;
 }) {
@@ -225,31 +223,34 @@ function ModalFrame({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="registry-modal-title"
     >
-      <div className="glass-strong w-full max-w-lg rounded-xl border border-border/60 shadow-xl">
-        <div className="flex items-start justify-between gap-3 border-b border-border/60 px-5 py-4">
-          <div className="min-w-0">
-            <h2 id="registry-modal-title" className="text-sm font-semibold">
+      <div className="glass-strong max-h-[90svh] w-full max-w-lg overflow-y-auto overflow-x-hidden rounded-xl p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1 space-y-1">
+            <h2 id="registry-modal-title" className="text-sm font-semibold text-foreground">
               {title}
             </h2>
-            {subtitle && (
-              <p className="mt-0.5 break-all font-mono text-xs text-muted-foreground">{subtitle}</p>
-            )}
+            {subtitle &&
+              (subtitleIsCode ? (
+                <CodeMark className="inline-block max-w-full">{subtitle}</CodeMark>
+              ) : (
+                <p className="break-all text-xs font-normal text-muted-foreground">{subtitle}</p>
+              ))}
           </div>
           <button
             type="button"
             aria-label="Close dialog"
             onClick={onClose}
-            className="rounded-md p-1 text-muted-foreground hover:bg-secondary hover:text-foreground"
+            className="shrink-0 whitespace-nowrap rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="px-5 py-4">{children}</div>
+        <div className="mt-4 min-w-0">{children}</div>
       </div>
     </div>
   );
@@ -268,6 +269,7 @@ function RegistryCleanerTab({
   const [dryRun, setDryRun] = useState(false);
   const [confirmFixOpen, setConfirmFixOpen] = useState(false);
   const [fixReport, setFixReport] = useState<RegistryCleanReport | null>(null);
+  const [cleanTargets, setCleanTargets] = useState<CleanTargetSummary[]>([]);
 
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["registry-issues"],
@@ -279,16 +281,24 @@ function RegistryCleanerTab({
     onSuccess: (scanned) => {
       setSelected(new Set());
       setFixReport(null);
+      setCleanTargets([]);
       queryClient.setQueryData(["registry-issues"], scanned);
       queryClient.invalidateQueries({ queryKey: ["dashboard-summary"] });
     },
   });
 
   const fixMutation = useMutation({
-    mutationFn: ({ ids, isDryRun }: { ids: number[]; isDryRun: boolean }) =>
-      commands.fixRegistryIssues(ids, isDryRun),
-    onSuccess: (report) => {
+    mutationFn: ({
+      ids,
+      isDryRun,
+    }: {
+      ids: number[];
+      isDryRun: boolean;
+      targets: CleanTargetSummary[];
+    }) => commands.fixRegistryIssues(ids, isDryRun),
+    onSuccess: (report, variables) => {
       setFixReport(report);
+      setCleanTargets(variables.targets);
       setConfirmFixOpen(false);
       if (!report.dry_run) {
         setSelected(new Set());
@@ -341,6 +351,24 @@ function RegistryCleanerTab({
     [filtered]
   );
 
+  const fixedTargetIds = useMemo(() => {
+    if (!fixReport) return new Set<number>();
+    const failedText = fixReport.failed.join("\n").toLowerCase();
+    const ids = new Set<number>();
+    for (const target of cleanTargets) {
+      const stripped = stripValueSuffix(target.registry_path).toLowerCase();
+      if (!failedText.includes(stripped)) {
+        ids.add(target.id);
+      }
+    }
+    return ids;
+  }, [fixReport, cleanTargets]);
+
+  const fixedTargetsForReport = useMemo(
+    () => cleanTargets.filter((target) => fixedTargetIds.has(target.id)),
+    [cleanTargets, fixedTargetIds]
+  );
+
   const toggleSelection = (id: number) => {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -364,265 +392,278 @@ function RegistryCleanerTab({
 
   const runConfirmedFix = () => {
     if (selected.size === 0) return;
-    fixMutation.mutate({ ids: Array.from(selected), isDryRun: dryRun });
+    const targets = selectedIssues.map((issue) => ({
+      id: issue.id,
+      registry_path: issue.registry_path,
+    }));
+    fixMutation.mutate({ ids: Array.from(selected), isDryRun: dryRun, targets });
   };
+
+  const kpiCards = [
+    { label: "Total Issues", value: counts.total, icon: Database },
+    { label: "Critical", value: counts.critical, icon: ShieldAlert },
+    { label: "Warning", value: counts.warning, icon: TriangleAlert },
+    { label: "Safe to Fix", value: counts.safe, icon: ShieldCheck },
+  ];
 
   return (
     <div className="space-y-4">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div className="grid flex-1 grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <Card className="glass">
-            <CardContent className="px-4 py-3">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                Total Issues
-              </p>
-              <p className="mt-1 text-xl font-semibold tabular-nums">{counts.total}</p>
-            </CardContent>
-          </Card>
-          <Card className="glass">
-            <CardContent className="px-4 py-3">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-destructive">
-                Critical
-              </p>
-              <p className="mt-1 text-xl font-semibold tabular-nums text-destructive">
-                {counts.critical}
-              </p>
-            </CardContent>
-          </Card>
-          <Card className="glass">
-            <CardContent className="px-4 py-3">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-warning">
-                Warning
-              </p>
-              <p className="mt-1 text-xl font-semibold tabular-nums text-warning">
-                {counts.warning}
-              </p>
-            </CardContent>
-          </Card>
-          <Card className="glass">
-            <CardContent className="px-4 py-3">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-success">
-                Safe to Fix
-              </p>
-              <p className="mt-1 text-xl font-semibold tabular-nums text-success">{counts.safe}</p>
-            </CardContent>
-          </Card>
+        <div className="grid min-w-0 flex-1 grid-cols-2 gap-3 sm:grid-cols-4">
+          {kpiCards.map((kpi) => {
+            const KpiIcon = kpi.icon;
+            return (
+              <div
+                key={kpi.label}
+                className="frost-panel min-w-0 rounded-xl p-3.5 shadow-color-primary"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    {kpi.label}
+                  </p>
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
+                    <KpiIcon className="h-3.5 w-3.5" />
+                  </span>
+                </div>
+                <p className="mt-1.5 text-2xl text-foreground num-hero">{kpi.value}</p>
+              </div>
+            );
+          })}
         </div>
 
         <Button
           onClick={() => scanMutation.mutate()}
           disabled={scanMutation.isPending}
-          className="shrink-0 self-start sm:self-center"
+          className="shrink-0 self-start whitespace-nowrap sm:self-center"
         >
           <RefreshCw className={cn("h-4 w-4", scanMutation.isPending && "animate-spin")} />
           {scanMutation.isPending ? "Scanning Registry…" : "Scan Registry"}
         </Button>
       </div>
 
-      <Card className="glass">
-        <CardContent className="space-y-3 p-4">
+      <div className="frost-panel space-y-3 rounded-xl p-4">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+            Type:
+          </span>
+          {ISSUE_TYPE_FILTERS.map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => setTypeFilter(t)}
+              aria-pressed={typeFilter === t}
+              className={cn(
+                "shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                typeFilter === t
+                  ? "border-primary/40 bg-primary/15 text-primary shadow-color-primary"
+                  : "border-border/40 bg-background/60 text-muted-foreground hover:bg-primary/10 hover:text-primary"
+              )}
+            >
+              {ISSUE_TYPE_LABELS[t] ?? t}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              Type:
+            <span className="mr-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              Severity:
             </span>
-            {ISSUE_TYPE_FILTERS.map((t) => (
+            {SEVERITY_FILTERS.map((sev) => (
               <button
-                key={t}
+                key={sev}
                 type="button"
-                onClick={() => setTypeFilter(t)}
-                aria-pressed={typeFilter === t}
+                onClick={() => setSeverityFilter(sev)}
+                aria-pressed={severityFilter === sev}
                 className={cn(
-                  "rounded-full border px-2.5 py-1 text-xs transition-colors",
-                  typeFilter === t
-                    ? "border-primary bg-primary/10 font-medium text-primary"
-                    : "border-input text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  "shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  severityFilter === sev
+                    ? "border-primary/40 bg-primary/15 text-primary shadow-color-primary"
+                    : "border-border/40 bg-background/60 text-muted-foreground hover:bg-primary/10 hover:text-primary"
                 )}
               >
-                {ISSUE_TYPE_LABELS[t] ?? t}
+                {sev}
               </button>
             ))}
           </div>
 
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                Severity:
-              </span>
-              {SEVERITY_FILTERS.map((sev) => (
-                <button
-                  key={sev}
-                  type="button"
-                  onClick={() => setSeverityFilter(sev)}
-                  aria-pressed={severityFilter === sev}
-                  className={cn(
-                    "rounded-full border px-2.5 py-1 text-xs capitalize transition-colors",
-                    severityFilter === sev
-                      ? "border-primary bg-primary/10 font-medium text-primary"
-                      : "border-input text-muted-foreground hover:bg-secondary hover:text-foreground"
-                  )}
-                >
-                  {sev}
-                </button>
-              ))}
-            </div>
-
-            <div className="relative w-full lg:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Filter path or explanation…"
-                aria-label="Filter registry issues"
-                className="w-full rounded-lg border border-input bg-background py-1.5 pl-8 pr-7 text-xs outline-none focus:ring-2 focus:ring-ring"
-              />
-              {query && (
-                <button
-                  type="button"
-                  aria-label="Clear filter text"
-                  onClick={() => setQuery("")}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={selectSafeOnly}
-              disabled={safeInFiltered.length === 0}
-            >
-              Select Safe Only
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={selectAllShown}
-              disabled={filtered.length === 0}
-            >
-              Select All Shown
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={clearSelection}
-              disabled={selected.size === 0}
-            >
-              Clear
-            </Button>
-
-            <div className="ml-auto flex flex-wrap items-center gap-3">
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={dryRun}
-                  onChange={(e) => setDryRun(e.target.checked)}
-                />
-                <span>Dry-Run</span>
-              </label>
-
-              <Button
-                type="button"
-                variant={dryRun ? "secondary" : "destructive"}
-                size="sm"
-                onClick={() => {
-                  fixMutation.reset();
-                  setConfirmFixOpen(true);
-                }}
-                disabled={selected.size === 0 || fixMutation.isPending}
-              >
-                <Wrench className="h-3.5 w-3.5" />
-                Fix Selected ({selected.size})
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {fixReport && (
-        <Card
-          className={cn(
-            "border",
-            fixReport.failed.length > 0
-              ? "border-warning/50 bg-warning/10"
-              : "border-success/40 bg-success/10"
-          )}
-          role="status"
-        >
-          <CardContent className="space-y-2 p-4 text-xs">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2 font-medium">
-                <CheckCircle2
-                  className={cn(
-                    "h-4 w-4 shrink-0",
-                    fixReport.failed.length > 0 ? "text-warning" : "text-success"
-                  )}
-                />
-                <span>
-                  {fixReport.dry_run ? "Dry-Run Simulation Complete:" : "Registry Cleanup Complete:"}{" "}
-                  <span className="tabular-nums font-semibold">{fixReport.fixed}</span> fixed,{" "}
-                  <span className="tabular-nums font-semibold">{fixReport.failed.length}</span> failed
-                </span>
-              </div>
+          <div className="relative w-full min-w-0 lg:w-72">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter path or explanation…"
+              aria-label="Filter registry issues"
+              className="w-full rounded-lg border border-input bg-background/80 py-1.5 pl-8 pr-8 text-xs font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            {query && (
               <button
                 type="button"
-                aria-label="Dismiss clean report"
-                onClick={() => setFixReport(null)}
-                className="rounded p-0.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
+                aria-label="Clear filter text"
+                onClick={() => setQuery("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={selectSafeOnly}
+            disabled={safeInFiltered.length === 0}
+          >
+            Select Safe Only
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={selectAllShown}
+            disabled={filtered.length === 0}
+          >
+            Select All Shown
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={clearSelection}
+            disabled={selected.size === 0}
+          >
+            Clear
+          </Button>
+
+          <div className="ml-auto flex flex-wrap items-center gap-3">
+            <label className="flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap text-xs font-medium text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={dryRun}
+                onChange={(e) => setDryRun(e.target.checked)}
+                className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              <span>Dry-Run</span>
+            </label>
+
+            <Button
+              type="button"
+              variant={dryRun ? "secondary" : "destructive"}
+              size="sm"
+              onClick={() => {
+                fixMutation.reset();
+                setConfirmFixOpen(true);
+              }}
+              disabled={selected.size === 0 || fixMutation.isPending}
+              className={cn(
+                "whitespace-nowrap shrink-0",
+                !dryRun && selected.size > 0 && "shadow-color-destructive"
+              )}
+            >
+              <Wrench className="h-3.5 w-3.5" />
+              <span className="num-hero">Fix Selected ({selected.size})</span>
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {fixReport && (
+        <div
+          className={cn(
+            "frost-panel space-y-2.5 rounded-xl border p-4 text-xs",
+            fixReport.failed.length > 0
+              ? "border-warning/40 bg-warning/10 shadow-color-warning"
+              : "border-success/40 bg-success/10 shadow-color-success"
+          )}
+          role="status"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2 font-medium">
+              <CheckCircle2
+                className={cn(
+                  "h-4 w-4 shrink-0",
+                  fixReport.failed.length > 0 ? "text-warning" : "text-success"
+                )}
+              />
+              <span className="min-w-0">
+                {fixReport.dry_run
+                  ? "Dry-Run Simulation Complete:"
+                  : "Registry Cleanup Complete:"}{" "}
+                <span className="num-hero text-foreground">{fixReport.fixed}</span> fixed,{" "}
+                <span className="num-hero text-foreground">{fixReport.failed.length}</span> failed
+              </span>
             </div>
+            <button
+              type="button"
+              aria-label="Dismiss clean report"
+              onClick={() => {
+                setFixReport(null);
+                setCleanTargets([]);
+              }}
+              className="shrink-0 whitespace-nowrap rounded p-1 text-muted-foreground hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
 
-            {fixReport.backup_files.length > 0 && (
-              <div className="space-y-1">
-                <p className="font-medium text-foreground">
-                  Generated .reg backup files ({fixReport.backup_files.length}):
-                </p>
-                <ul className="space-y-0.5">
-                  {fixReport.backup_files.map((file, idx) => (
-                    <li key={`${file}-${idx}`} className="break-all font-mono text-[11px]">
-                      {file}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+          {!fixReport.dry_run && fixedTargetsForReport.length > 0 && (
+            <div className="space-y-1">
+              <p className="font-medium text-foreground">
+                Cleaned entries ({fixedTargetsForReport.length}):
+              </p>
+              <ul className="space-y-1">
+                {fixedTargetsForReport.map((target) => (
+                  <li key={target.id} className="min-w-0">
+                    <CodeMark className="strike-highlight">{target.registry_path}</CodeMark>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
-            {fixReport.failed.length > 0 && (
-              <div className="space-y-1">
-                <p className="font-medium text-destructive">Failed items:</p>
-                <ul className="space-y-0.5">
-                  {fixReport.failed.map((msg, idx) => (
-                    <li key={`${msg}-${idx}`} className="break-all font-mono text-[11px]">
-                      {msg}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+          {fixReport.backup_files.length > 0 && (
+            <div className="space-y-1">
+              <p className="font-medium text-foreground">
+                Generated <CodeMark>.reg</CodeMark> backup files ({fixReport.backup_files.length}):
+              </p>
+              <ul className="space-y-1">
+                {fixReport.backup_files.map((file, idx) => (
+                  <li key={`${file}-${idx}`} className="min-w-0">
+                    <CodeMark>{file}</CodeMark>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {fixReport.failed.length > 0 && (
+            <div className="space-y-1">
+              <p className="font-medium text-destructive">Failed items:</p>
+              <ul className="space-y-1">
+                {fixReport.failed.map((msg, idx) => (
+                  <li key={`${msg}-${idx}`} className="min-w-0">
+                    <CodeMark>{msg}</CodeMark>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
       )}
 
       {(scanMutation.isError || fixMutation.isError) && (
-        <Card className="border-destructive/40 bg-destructive/5">
-          <CardContent className="flex items-center gap-2.5 py-3 text-xs text-destructive">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>
-              {scanMutation.isError
-                ? getErrorMessage(scanMutation.error)
-                : getErrorMessage(fixMutation.error)}
-            </span>
-          </CardContent>
-        </Card>
+        <div className="frost-panel flex items-center gap-2.5 rounded-xl border-destructive/40 bg-destructive/10 p-3.5 text-xs text-destructive shadow-color-destructive">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>
+            {scanMutation.isError
+              ? getErrorMessage(scanMutation.error)
+              : getErrorMessage(fixMutation.error)}
+          </span>
+        </div>
       )}
 
       {isLoading && (
@@ -632,96 +673,89 @@ function RegistryCleanerTab({
       )}
 
       {isError && (
-        <Card className="border-destructive/40">
-          <CardContent className="flex items-center justify-between gap-3 py-4 text-sm">
-            <div className="flex items-center gap-2.5">
-              <AlertCircle className="h-4 w-4 shrink-0 text-destructive" />
-              <span>{getErrorMessage(error)}</span>
-            </div>
-            <Button variant="outline" size="sm" onClick={() => refetch()}>
-              Retry
-            </Button>
-          </CardContent>
-        </Card>
+        <div className="frost-panel flex items-center justify-between gap-3 rounded-xl border-destructive/40 p-4 text-sm shadow-color-destructive">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <AlertCircle className="h-4 w-4 shrink-0 text-destructive" />
+            <span className="min-w-0 break-all">{getErrorMessage(error)}</span>
+          </div>
+          <Button variant="outline" size="sm" onClick={() => refetch()}>
+            Retry
+          </Button>
+        </div>
       )}
 
       {!isLoading && !isError && issues.length === 0 && !scanMutation.isPending && (
-        <Card>
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            No registry issues cached yet. Click{" "}
-            <span className="font-medium text-foreground">Scan Registry</span> to audit broken
-            uninstallers, startup entries, COM registrations, shell extensions, and orphaned keys.
-          </CardContent>
-        </Card>
+        <div className="frost-panel rounded-xl py-10 text-center text-sm text-muted-foreground">
+          No registry issues cached yet. Click{" "}
+          <span className="font-medium text-foreground">Scan Registry</span> to audit broken
+          uninstallers, startup entries, COM registrations, shell extensions, and orphaned keys.
+        </div>
       )}
 
       {!isLoading && issues.length > 0 && filtered.length === 0 && (
-        <Card>
-          <CardContent className="py-8 text-center text-sm text-muted-foreground">
-            No registry issues match the active filters.
-          </CardContent>
-        </Card>
+        <div className="frost-panel rounded-xl py-8 text-center text-sm text-muted-foreground">
+          No registry issues match the active filters.
+        </div>
       )}
 
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         {filtered.map((issue) => {
           const Icon = SEVERITY_ICON[issue.severity];
           const isChecked = selected.has(issue.id);
+          const isFixedInReport = fixedTargetIds.has(issue.id);
           return (
-            <Card key={issue.id} className="glass">
-              <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start">
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <input
-                    type="checkbox"
-                    className="mt-1.5"
-                    checked={isChecked}
-                    onChange={() => toggleSelection(issue.id)}
-                    aria-label={`Select issue ${issue.registry_path}`}
-                  />
-                  <div
-                    className={cn(
-                      "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border",
-                      SEVERITY_STYLES[issue.severity]
-                    )}
-                  >
-                    <Icon className="h-4 w-4" />
-                  </div>
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-secondary-foreground">
-                        {ISSUE_TYPE_LABELS[issue.issue_type] ?? issue.issue_type}
-                      </span>
-                      <span
-                        className={cn(
-                          "rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide",
-                          SEVERITY_STYLES[issue.severity]
-                        )}
-                      >
-                        {issue.severity}
-                      </span>
-                      <span className="text-[11px] tabular-nums text-muted-foreground">
-                        {issue.discovered_at}
-                      </span>
-                    </div>
-                    <p className="break-all font-mono text-xs font-medium text-foreground">
-                      {issue.registry_path}
-                    </p>
-                    <p className="text-xs text-muted-foreground">{issue.explanation}</p>
-                  </div>
+            <div
+              key={issue.id}
+              className="frost-panel flex flex-col gap-3 rounded-xl p-4 sm:flex-row sm:items-start"
+            >
+              <div className="flex min-w-0 flex-1 items-start gap-3">
+                <input
+                  type="checkbox"
+                  className="mt-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  checked={isChecked}
+                  onChange={() => toggleSelection(issue.id)}
+                  aria-label={`Select issue ${issue.registry_path}`}
+                />
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
+                  <Icon className="h-4 w-4" />
                 </div>
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide text-primary shadow-color-primary">
+                      {ISSUE_TYPE_LABELS[issue.issue_type] ?? issue.issue_type}
+                    </span>
+                    <span
+                      className={cn(
+                        "shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide",
+                        SEVERITY_STYLES[issue.severity]
+                      )}
+                    >
+                      {issue.severity}
+                    </span>
+                    <span className="text-xs font-normal text-muted-foreground num-hero">
+                      {issue.discovered_at}
+                    </span>
+                  </div>
+                  <div className="min-w-0">
+                    <CodeMark className={cn("font-medium", isFixedInReport && "strike-highlight")}>
+                      {issue.registry_path}
+                    </CodeMark>
+                  </div>
+                  <p className="text-xs font-normal text-muted-foreground">{issue.explanation}</p>
+                </div>
+              </div>
 
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0 self-end sm:self-center"
-                  onClick={() => onInspectInEditor(stripValueSuffix(issue.registry_path))}
-                >
-                  <BookMarked className="h-3.5 w-3.5" />
-                  Inspect in Editor
-                </Button>
-              </CardContent>
-            </Card>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="shrink-0 self-end whitespace-nowrap sm:self-center"
+                onClick={() => onInspectInEditor(stripValueSuffix(issue.registry_path))}
+              >
+                <BookMarked className="h-3.5 w-3.5" />
+                Inspect in Editor
+              </Button>
+            </div>
           );
         })}
       </div>
@@ -738,9 +772,11 @@ function RegistryCleanerTab({
           }}
         >
           <div className="space-y-4">
-            <div className="rounded-lg border border-primary/30 bg-primary/10 p-3 text-xs">
-              <p className="font-medium text-foreground">Automatic .reg Backups Enabled</p>
-              <p className="mt-1 text-muted-foreground">
+            <div className="rounded-lg border border-primary/30 bg-primary/10 p-3 text-xs shadow-color-primary">
+              <p className="font-semibold text-foreground">
+                Automatic .reg Backups Enabled
+              </p>
+              <p className="mt-1 font-normal text-muted-foreground">
                 {dryRun
                   ? "Dry-Run mode is enabled: Sentinel will simulate the cleanup without modifying the registry. Live fixes automatically export .reg backups before applying changes."
                   : "Sentinel automatically creates .reg backup files for every affected key before modifying or removing broken registry entries."}
@@ -748,12 +784,12 @@ function RegistryCleanerTab({
             </div>
 
             {selectedRiskCount > 0 && (
-              <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">
+              <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs shadow-color-warning">
                 <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
                 <span>
-                  Your selection includes{" "}
-                  <strong className="tabular-nums">{selectedRiskCount}</strong> warning/critical
-                  item(s). Review `.reg` backups in the Safety Center if needed.
+                  Fix critical keys with care: your selection includes{" "}
+                  <strong className="num-hero">{selectedRiskCount}</strong> warning/critical item(s).
+                  Review <CodeMark>.reg</CodeMark> backups in the Safety Center if needed.
                 </span>
               </div>
             )}
@@ -846,6 +882,7 @@ function ValueEditorModal({
     <ModalFrame
       title={isEditing ? "Edit Registry Value" : "New Registry Value"}
       subtitle={keyPath}
+      subtitleIsCode
       onClose={() => {
         if (!mutation.isPending) onClose();
       }}
@@ -862,7 +899,7 @@ function ValueEditorModal({
             disabled={isEditing}
             onChange={(e) => setName(e.target.value)}
             placeholder="Leave empty for (Default)"
-            className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus:ring-2 focus:ring-ring disabled:opacity-60"
+            className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
           />
         </div>
 
@@ -877,7 +914,7 @@ function ValueEditorModal({
               setValueType(e.target.value);
               setValidationError(null);
             }}
-            className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+            className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {typeOptions.map((t) => (
               <option key={t} value={t}>
@@ -898,7 +935,7 @@ function ValueEditorModal({
               value={data}
               onChange={(e) => setData(e.target.value)}
               placeholder="One string entry per line"
-              className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+              className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           ) : (
             <input
@@ -914,12 +951,12 @@ function ValueEditorModal({
                   ? "e.g. 1 or 0x00000001"
                   : "Enter value data"
               }
-              className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+              className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
           )}
           {valueType === "REG_MULTI_SZ" && (
-            <p className="text-[11px] text-muted-foreground">
-              Enter one string per line for REG_MULTI_SZ.
+            <p className="text-xs font-normal text-muted-foreground">
+              Enter one string per line for <CodeMark>REG_MULTI_SZ</CodeMark>.
             </p>
           )}
         </div>
@@ -987,6 +1024,7 @@ function CreateSubkeyModal({
     <ModalFrame
       title="New Subkey"
       subtitle={parentPath}
+      subtitleIsCode
       onClose={() => {
         if (!mutation.isPending) onClose();
       }}
@@ -1005,7 +1043,7 @@ function CreateSubkeyModal({
               setValidationError(null);
             }}
             placeholder="e.g. SentinelSettings"
-            className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
+            className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
 
@@ -1054,24 +1092,25 @@ function ConfirmDeleteModal({
     <ModalFrame
       title={isKey ? "Confirm Delete Registry Key" : "Confirm Delete Registry Value"}
       subtitle={target.path}
+      subtitleIsCode
       onClose={() => {
         if (!isPending) onClose();
       }}
     >
       <div className="space-y-4">
-        <p className="text-xs text-muted-foreground">
+        <p className="text-xs font-normal text-muted-foreground">
           {isKey
             ? "Are you sure you want to permanently delete this registry key and all of its subkeys/values?"
             : "Are you sure you want to permanently delete this registry value?"}
         </p>
 
-        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 font-mono text-xs text-foreground break-all">
-          {displayTarget}
+        <div className="rounded-lg border border-destructive/30 bg-destructive/10 p-3 shadow-color-destructive">
+          <CodeMark className="bg-transparent border-0 p-0 text-foreground">{displayTarget}</CodeMark>
         </div>
 
-        <p className="text-xs text-muted-foreground">
-          Sentinel automatically exports a <span className="font-mono">.reg</span> backup prior to
-          deletion so you can restore it if needed.
+        <p className="text-xs font-normal text-muted-foreground">
+          Sentinel automatically exports a <CodeMark>.reg</CodeMark> backup prior to deletion so
+          you can restore it if needed.
         </p>
 
         {error && (
@@ -1253,474 +1292,458 @@ function RegistryExplorerTab({
 
   return (
     <div className="space-y-4">
-      <Card className="glass">
-        <CardContent className="space-y-3 p-4">
-          <nav aria-label="Registry path breadcrumbs" className="flex flex-wrap items-center gap-1 text-xs">
-            {breadcrumbs.map((segment, index) => (
-              <div key={segment.path} className="flex items-center gap-1">
-                {index > 0 && <ChevronRight className="h-3.5 w-3.5 text-muted-foreground" />}
-                <button
-                  type="button"
-                  onClick={() => onNavigate(segment.path)}
+      <div className="frost-panel space-y-3 rounded-xl p-4">
+        <nav aria-label="Registry path breadcrumbs" className="flex flex-wrap items-center gap-1 text-xs">
+          {breadcrumbs.map((segment, index) => (
+            <div key={segment.path} className="flex items-center gap-1">
+              {index > 0 && <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+              <button
+                type="button"
+                onClick={() => onNavigate(segment.path)}
+                className={cn(
+                  "shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  index === breadcrumbs.length - 1
+                    ? "bg-primary/15 font-semibold text-primary shadow-color-primary"
+                    : "text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                )}
+              >
+                {segment.label}
+              </button>
+            </div>
+          ))}
+        </nav>
+
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+          <form onSubmit={handleAddressSubmit} className="flex min-w-0 flex-1 items-center gap-2">
+            <input
+              type="text"
+              value={addressInput}
+              onChange={(e) => setAddressInput(e.target.value)}
+              aria-label="Registry path"
+              placeholder="HKCU\Software\..."
+              className="min-w-0 flex-1 rounded-lg border border-input bg-background/80 px-3 py-1.5 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            <Button type="submit" size="sm" variant="secondary">
+              Go
+            </Button>
+          </form>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!parentPath}
+              onClick={() => parentPath && onNavigate(parentPath)}
+            >
+              <ArrowUp className="h-3.5 w-3.5" />
+              Up Parent
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => refetch()}
+              disabled={isFetching}
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
+              Refresh
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => exportBackupMutation.mutate()}
+              disabled={exportBackupMutation.isPending}
+            >
+              <Download className="h-3.5 w-3.5" />
+              {exportBackupMutation.isPending ? "Exporting…" : "Export .reg Backup"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => openRegeditMutation.mutate()}
+              disabled={openRegeditMutation.isPending}
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              Open in Regedit
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      {banner && (
+        <div
+          role="status"
+          className={cn(
+            "frost-panel flex items-start justify-between gap-3 rounded-xl border p-3.5 text-xs",
+            banner.tone === "error"
+              ? "border-destructive/40 bg-destructive/10 shadow-color-destructive"
+              : banner.tone === "success"
+                ? "border-success/40 bg-success/10 shadow-color-success"
+                : "border-primary/40 bg-primary/10 shadow-color-primary"
+          )}
+        >
+          <div className="min-w-0 space-y-1.5">
+            <div className="flex items-center gap-2 font-medium">
+              {banner.tone === "error" ? (
+                <AlertCircle className="h-4 w-4 shrink-0 text-destructive" />
+              ) : (
+                <CheckCircle2
                   className={cn(
-                    "rounded px-1.5 py-0.5 font-mono transition-colors",
-                    index === breadcrumbs.length - 1
-                      ? "bg-primary/10 font-semibold text-primary"
-                      : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    "h-4 w-4 shrink-0",
+                    banner.tone === "success" ? "text-success" : "text-primary"
+                  )}
+                />
+              )}
+              <span>{banner.title}</span>
+            </div>
+            {banner.detail && (
+              <div className="min-w-0">
+                <CodeMark>{banner.detail}</CodeMark>
+              </div>
+            )}
+            {banner.backupFile && (
+              <p className="min-w-0 text-xs text-foreground">
+                Backup <CodeMark>.reg</CodeMark> created: <CodeMark>{banner.backupFile}</CodeMark>
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={() => setBanner(null)}
+            className="shrink-0 whitespace-nowrap rounded p-1 text-muted-foreground hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="min-w-0 space-y-4 lg:col-span-4">
+          <div className="frost-panel space-y-4 rounded-xl p-4">
+            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
+                <Database className="h-3.5 w-3.5" />
+              </span>
+              <span>Registry Hives</span>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {hives.map((hive) => (
+                <button
+                  key={hive}
+                  type="button"
+                  onClick={() => onNavigate(hive)}
+                  aria-pressed={activeHive.toUpperCase() === hive.toUpperCase()}
+                  className={cn(
+                    "shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 font-mono text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    activeHive.toUpperCase() === hive.toUpperCase()
+                      ? "border-primary/40 bg-primary/15 text-primary shadow-color-primary"
+                      : "border-border/40 bg-background/60 text-muted-foreground hover:bg-primary/10 hover:text-primary"
                   )}
                 >
-                  {segment.label}
+                  {hive}
                 </button>
-              </div>
-            ))}
-          </nav>
+              ))}
+            </div>
 
-          <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
-            <form onSubmit={handleAddressSubmit} className="flex flex-1 items-center gap-2">
-              <input
-                type="text"
-                value={addressInput}
-                onChange={(e) => setAddressInput(e.target.value)}
-                aria-label="Registry path"
-                placeholder="HKCU\Software\..."
-                className="flex-1 rounded-lg border border-input bg-background px-3 py-1.5 font-mono text-xs outline-none focus:ring-2 focus:ring-ring"
-              />
-              <Button type="submit" size="sm" variant="secondary">
-                Go
+            <div className="space-y-2 pt-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  Subkeys
+                </span>
+                <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs text-primary num-hero shadow-color-primary">
+                  {browse?.subkeys.length ?? 0}
+                </span>
+              </div>
+              {isLoading ? (
+                <p className="py-4 text-xs text-muted-foreground">Loading subkeys…</p>
+              ) : !browse || browse.subkeys.length === 0 ? (
+                <p className="py-4 text-xs text-muted-foreground">No subkeys under this key.</p>
+              ) : (
+                <ul className="max-h-72 space-y-1 overflow-y-auto overflow-x-hidden pr-1">
+                  {browse.subkeys.map((subkey) => (
+                    <li key={subkey} className="min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => onNavigate(`${currentPath}\\${subkey}`)}
+                        className="flex w-full min-w-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left font-mono text-xs transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        <Folder className="h-3.5 w-3.5 shrink-0 text-primary" />
+                        <span className="min-w-0 truncate">{subkey}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          <div className="frost-panel space-y-3 rounded-xl p-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Search Registry
+              </span>
+              {searchResults !== null && (
+                <button
+                  type="button"
+                  onClick={() => setSearchResults(null)}
+                  className="shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  Clear results
+                </button>
+              )}
+            </div>
+            <form onSubmit={handleSearchSubmit} className="flex min-w-0 items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search keys or values…"
+                  aria-label="Search registry under current path"
+                  className="w-full rounded-lg border border-input bg-background/80 py-1.5 pl-8 pr-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </div>
+              <Button type="submit" size="sm" disabled={searchMutation.isPending}>
+                {searchMutation.isPending ? "…" : "Find"}
               </Button>
             </form>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={!parentPath}
-                onClick={() => parentPath && onNavigate(parentPath)}
-              >
-                <ArrowUp className="h-3.5 w-3.5" />
-                Up Parent
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => refetch()}
-                disabled={isFetching}
-              >
-                <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
-                Refresh
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => exportBackupMutation.mutate()}
-                disabled={exportBackupMutation.isPending}
-              >
-                <Download className="h-3.5 w-3.5" />
-                {exportBackupMutation.isPending ? "Exporting…" : "Export .reg Backup"}
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => openRegeditMutation.mutate()}
-                disabled={openRegeditMutation.isPending}
-              >
-                <ExternalLink className="h-3.5 w-3.5" />
-                Open in Regedit
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {banner && (
-        <Card
-          role="status"
-          className={cn(
-            "border",
-            banner.tone === "error"
-              ? "border-destructive/40 bg-destructive/10"
-              : banner.tone === "success"
-                ? "border-success/40 bg-success/10"
-                : "border-primary/40 bg-primary/10"
-          )}
-        >
-          <CardContent className="flex items-start justify-between gap-3 p-3 text-xs">
-            <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-2 font-medium">
-                {banner.tone === "error" ? (
-                  <AlertCircle className="h-4 w-4 shrink-0 text-destructive" />
-                ) : (
-                  <CheckCircle2
-                    className={cn(
-                      "h-4 w-4 shrink-0",
-                      banner.tone === "success" ? "text-success" : "text-primary"
-                    )}
-                  />
-                )}
-                <span>{banner.title}</span>
-              </div>
-              {banner.detail && (
-                <p className="break-all font-mono text-[11px] text-muted-foreground">
-                  {banner.detail}
+            {searchResults !== null && (
+              <div className="space-y-2 pt-1">
+                <p className="text-xs text-muted-foreground num-hero">
+                  {searchResults.length} hit(s) under current key
                 </p>
-              )}
-              {banner.backupFile && (
-                <p className="break-all font-mono text-[11px] text-foreground">
-                  Backup .reg created: {banner.backupFile}
-                </p>
-              )}
-            </div>
-            <button
-              type="button"
-              aria-label="Dismiss notification"
-              onClick={() => setBanner(null)}
-              className="rounded p-0.5 text-muted-foreground hover:bg-secondary hover:text-foreground"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </CardContent>
-        </Card>
-      )}
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="space-y-4 lg:col-span-4">
-          <Card className="glass">
-            <CardContent className="space-y-3 p-4">
-              <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                <Database className="h-3.5 w-3.5" />
-                <span>Registry Hives</span>
-              </div>
-              <div className="grid grid-cols-5 gap-1.5">
-                {hives.map((hive) => (
-                  <button
-                    key={hive}
-                    type="button"
-                    onClick={() => onNavigate(hive)}
-                    aria-pressed={activeHive.toUpperCase() === hive.toUpperCase()}
-                    className={cn(
-                      "rounded-md border px-2 py-1.5 font-mono text-xs font-medium transition-colors",
-                      activeHive.toUpperCase() === hive.toUpperCase()
-                        ? "border-primary bg-primary/10 text-primary"
-                        : "border-input text-muted-foreground hover:bg-secondary hover:text-foreground"
-                    )}
-                  >
-                    {hive}
-                  </button>
-                ))}
-              </div>
-
-              <div className="border-t border-border/60 pt-3">
-                <div className="mb-2 flex items-center justify-between">
-                  <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    Subkeys
-                  </span>
-                  <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium tabular-nums text-secondary-foreground">
-                    {browse?.subkeys.length ?? 0}
-                  </span>
-                </div>
-                {isLoading ? (
-                  <p className="py-4 text-xs text-muted-foreground">Loading subkeys…</p>
-                ) : !browse || browse.subkeys.length === 0 ? (
-                  <p className="py-4 text-xs text-muted-foreground">No subkeys under this key.</p>
+                {searchResults.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No matching keys or values found.</p>
                 ) : (
-                  <ul className="max-h-72 space-y-1 overflow-y-auto pr-1">
-                    {browse.subkeys.map((subkey) => (
-                      <li key={subkey}>
+                  <ul className="max-h-64 space-y-1.5 overflow-y-auto overflow-x-hidden pr-1">
+                    {searchResults.map((hit, idx) => (
+                      <li key={`${hit.registry_path}-${hit.value_name ?? "key"}-${idx}`} className="min-w-0">
                         <button
                           type="button"
-                          onClick={() => onNavigate(`${currentPath}\\${subkey}`)}
-                          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left font-mono text-xs transition-colors hover:bg-secondary"
+                          onClick={() => onNavigate(normalizeRegistryPath(hit.registry_path))}
+                          className="w-full min-w-0 space-y-1.5 rounded-lg border border-border/30 bg-background/50 p-2.5 text-left transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
-                          <Folder className="h-3.5 w-3.5 shrink-0 text-primary" />
-                          <span className="truncate">{subkey}</span>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-xs font-medium uppercase text-primary shadow-color-primary">
+                              {hit.match_kind}
+                            </span>
+                            {hit.value_name && (
+                              <CodeMark className="max-w-full truncate">{hit.value_name}</CodeMark>
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <CodeMark className="block w-fit max-w-full">{hit.registry_path}</CodeMark>
+                          </div>
+                          {hit.value_data && (
+                            <div className="min-w-0 text-xs text-muted-foreground">
+                              = <CodeMark>{hit.value_data}</CodeMark>
+                            </div>
+                          )}
                         </button>
                       </li>
                     ))}
                   </ul>
                 )}
               </div>
-            </CardContent>
-          </Card>
-
-          <Card className="glass">
-            <CardContent className="space-y-3 p-4">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  Search Registry
-                </span>
-                {searchResults !== null && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchResults(null)}
-                    className="text-[11px] text-muted-foreground hover:text-foreground"
-                  >
-                    Clear results
-                  </button>
-                )}
-              </div>
-              <form onSubmit={handleSearchSubmit} className="flex items-center gap-2">
-                <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search keys or values…"
-                    aria-label="Search registry under current path"
-                    className="w-full rounded-lg border border-input bg-background py-1.5 pl-8 pr-3 text-xs outline-none focus:ring-2 focus:ring-ring"
-                  />
-                </div>
-                <Button type="submit" size="sm" disabled={searchMutation.isPending}>
-                  {searchMutation.isPending ? "…" : "Find"}
-                </Button>
-              </form>
-
-              {searchResults !== null && (
-                <div className="space-y-1.5 border-t border-border/60 pt-2">
-                  <p className="text-[11px] tabular-nums text-muted-foreground">
-                    {searchResults.length} hit(s) under current key
-                  </p>
-                  {searchResults.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">No matching keys or values found.</p>
-                  ) : (
-                    <ul className="max-h-64 space-y-1 overflow-y-auto pr-1">
-                      {searchResults.map((hit, idx) => (
-                        <li key={`${hit.registry_path}-${hit.value_name ?? "key"}-${idx}`}>
-                          <button
-                            type="button"
-                            onClick={() => onNavigate(normalizeRegistryPath(hit.registry_path))}
-                            className="w-full rounded-md border border-border/60 p-2 text-left transition-colors hover:bg-secondary"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium uppercase text-primary">
-                                {hit.match_kind}
-                              </span>
-                              {hit.value_name && (
-                                <span className="truncate font-mono text-[10px] text-muted-foreground">
-                                  {hit.value_name}
-                                </span>
-                              )}
-                            </div>
-                            <p className="mt-1 break-all font-mono text-[11px] text-foreground">
-                              {hit.registry_path}
-                            </p>
-                            {hit.value_data && (
-                              <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
-                                = {hit.value_data}
-                              </p>
-                            )}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </CardContent>
-          </Card>
+            )}
+          </div>
         </div>
 
-        <div className="space-y-4 lg:col-span-8">
+        <div className="min-w-0 space-y-4 lg:col-span-8">
           {isProtected && (
-            <Card className="border-warning/50 bg-warning/10" role="alert">
-              <CardContent className="flex items-start gap-3 p-4 text-xs">
-                <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
-                <div>
+            <div
+              className="frost-panel flex items-start gap-3 rounded-xl border-warning/50 bg-warning/10 p-4 text-xs shadow-color-warning"
+              role="alert"
+            >
+              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <p className="font-semibold text-foreground">Protected System Key</p>
-                  <p className="mt-0.5 text-muted-foreground">
-                    This hive root or core Windows container is write-protected by Sentinel. Deleting
-                    the key or mutating its values is disabled to preserve OS stability.
-                  </p>
+                  <span className="shrink-0 whitespace-nowrap rounded-full border border-warning/40 bg-warning/15 px-2.5 py-0.5 text-xs font-semibold text-warning shadow-color-warning">
+                    Protected OS key — locked
+                  </span>
                 </div>
-              </CardContent>
-            </Card>
+                <p className="font-normal text-muted-foreground">
+                  This hive root or core Windows container is write-protected by Sentinel. Deleting
+                  the key or mutating its values is disabled to preserve OS stability.
+                </p>
+              </div>
+            </div>
           )}
 
-          <Card className="glass">
-            <CardContent className="space-y-4 p-4">
-              <div className="flex flex-col justify-between gap-3 border-b border-border/60 pb-3 sm:flex-row sm:items-center">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <KeyRound className="h-4 w-4 shrink-0 text-primary" />
-                    <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                      Registry Values
-                    </span>
-                    <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium tabular-nums text-secondary-foreground">
-                      {browse?.values.length ?? 0}
-                    </span>
-                  </div>
-                  <p className="mt-1 break-all font-mono text-xs text-foreground">{currentPath}</p>
-                </div>
-
+          <div className="frost-panel min-w-0 space-y-4 rounded-xl p-4">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+              <div className="min-w-0 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={isLoading || isError || isProtected}
-                    onClick={() => setCreatingValue(true)}
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    New Value
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={isLoading || isError || isProtected}
-                    onClick={() => setCreatingSubkey(true)}
-                  >
-                    <FolderPlus className="h-3.5 w-3.5" />
-                    New Subkey
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="destructive"
-                    disabled={isLoading || isError || isProtected}
-                    onClick={() => {
-                      setDeleteError(null);
-                      setDeleteTarget({ kind: "key", path: currentPath });
-                    }}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Delete Key
-                  </Button>
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
+                    <KeyRound className="h-3.5 w-3.5" />
+                  </span>
+                  <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                    Registry Values
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs text-primary num-hero shadow-color-primary">
+                    {browse?.values.length ?? 0}
+                  </span>
+                </div>
+                <div className="min-w-0">
+                  <CodeMark>{currentPath}</CodeMark>
                 </div>
               </div>
 
-              {isLoading && (
-                <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-                  Reading registry key…
-                </div>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isLoading || isError || isProtected}
+                  onClick={() => setCreatingValue(true)}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  New Value
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isLoading || isError || isProtected}
+                  onClick={() => setCreatingSubkey(true)}
+                >
+                  <FolderPlus className="h-3.5 w-3.5" />
+                  New Subkey
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  disabled={isLoading || isError || isProtected}
+                  onClick={() => {
+                    setDeleteError(null);
+                    setDeleteTarget({ kind: "key", path: currentPath });
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete Key
+                </Button>
+              </div>
+            </div>
 
-              {isError && (
-                <div className="flex flex-col gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-xs">
-                  <div className="flex items-center gap-2 text-destructive">
-                    <AlertCircle className="h-4 w-4 shrink-0" />
-                    <span>{getErrorMessage(error)}</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button type="button" size="sm" variant="outline" onClick={() => refetch()}>
-                      Retry
+            {isLoading && (
+              <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
+                Reading registry key…
+              </div>
+            )}
+
+            {isError && (
+              <div className="frost-panel flex flex-col gap-3 rounded-lg border-destructive/40 bg-destructive/10 p-4 text-xs shadow-color-destructive">
+                <div className="flex items-center gap-2 text-destructive">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span className="min-w-0 break-all">{getErrorMessage(error)}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button type="button" size="sm" variant="outline" onClick={() => refetch()}>
+                    Retry
+                  </Button>
+                  {parentPath && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onNavigate(parentPath)}
+                    >
+                      Go to Parent
                     </Button>
-                    {parentPath && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() => onNavigate(parentPath)}
-                      >
-                        Go to Parent
-                      </Button>
-                    )}
-                  </div>
+                  )}
                 </div>
-              )}
+              </div>
+            )}
 
-              {!isLoading && !isError && browse && browse.values.length === 0 && (
-                <div className="py-10 text-center text-xs text-muted-foreground">
-                  No values stored directly in this key.
-                </div>
-              )}
+            {!isLoading && !isError && browse && browse.values.length === 0 && (
+              <div className="py-10 text-center text-xs text-muted-foreground">
+                No values stored directly in this key.
+              </div>
+            )}
 
-              {!isLoading && !isError && browse && browse.values.length > 0 && (
-                <div className="overflow-x-auto">
-                  <table className="w-full border-collapse text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-border/60 text-[11px] uppercase tracking-wider text-muted-foreground">
-                        <th className="py-2 pr-3 font-medium">Name</th>
-                        <th className="py-2 pr-3 font-medium">Type</th>
-                        <th className="py-2 pr-3 font-medium">Data</th>
-                        <th className="py-2 pr-3 text-right font-medium">Size</th>
-                        <th className="py-2 text-right font-medium">Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border/40">
-                      {browse.values.map((entry) => {
-                        const displayName = entry.name === "" ? "(Default)" : entry.name;
-                        const badgeStyle =
-                          VALUE_TYPE_BADGE_STYLES[entry.value_type] ??
-                          "border-border bg-secondary text-secondary-foreground";
-                        return (
-                          <tr key={entry.name || "__default__"} className="hover:bg-secondary/30">
-                            <td className="py-2.5 pr-3 align-top font-mono">
-                              <span
-                                className={cn(
-                                  entry.name === "" && "italic text-muted-foreground"
-                                )}
-                              >
-                                {displayName}
-                              </span>
-                            </td>
-                            <td className="py-2.5 pr-3 align-top">
-                              <span
-                                className={cn(
-                                  "inline-block rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium",
-                                  badgeStyle
-                                )}
-                              >
-                                {entry.value_type}
-                              </span>
-                            </td>
-                            <td className="max-w-xs break-all py-2.5 pr-3 align-top font-mono text-muted-foreground">
-                              {entry.data === "" ? (
-                                <span className="italic opacity-60">(empty)</span>
-                              ) : (
-                                entry.data
-                              )}
-                            </td>
-                            <td className="whitespace-nowrap py-2.5 pr-3 text-right align-top tabular-nums text-muted-foreground">
-                              {formatBytes(entry.raw_size)}
-                            </td>
-                            <td className="whitespace-nowrap py-2.5 text-right align-top">
-                              <div className="inline-flex items-center gap-1.5">
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={isProtected}
-                                  aria-label={`Edit ${displayName}`}
-                                  onClick={() => setEditingValue(entry)}
-                                >
-                                  <Pencil className="h-3 w-3" />
-                                  Edit
-                                </Button>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  disabled={isProtected}
-                                  aria-label={`Delete ${displayName}`}
-                                  onClick={() => {
-                                    setDeleteError(null);
-                                    setDeleteTarget({
-                                      kind: "value",
-                                      path: currentPath,
-                                      name: entry.name,
-                                    });
-                                  }}
-                                  className="hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                  Delete
-                                </Button>
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </CardContent>
-          </Card>
+            {!isLoading && !isError && browse && browse.values.length > 0 && (
+              <div className="space-y-2">
+                {browse.values.map((entry) => {
+                  const displayName = entry.name === "" ? "(Default)" : entry.name;
+                  return (
+                    <div
+                      key={entry.name || "__default__"}
+                      className="frost-panel grid min-w-0 grid-cols-1 gap-3 rounded-xl p-3 transition-colors hover:bg-primary/5 md:grid-cols-12 md:items-center"
+                    >
+                      <div className="flex min-w-0 flex-wrap items-center gap-2 md:col-span-4">
+                        <CodeMark
+                          className={cn(
+                            "font-medium",
+                            entry.name === "" && "italic text-muted-foreground"
+                          )}
+                        >
+                          {displayName}
+                        </CodeMark>
+                        <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 font-mono text-xs font-medium text-primary shadow-color-primary">
+                          {entry.value_type}
+                        </span>
+                      </div>
+
+                      <div className="min-w-0 md:col-span-5">
+                        {entry.data === "" ? (
+                          <span className="text-xs italic text-muted-foreground">(empty)</span>
+                        ) : (
+                          <CodeMark>{entry.data}</CodeMark>
+                        )}
+                      </div>
+
+                      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 md:col-span-3 md:justify-end">
+                        <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground num-hero">
+                          {formatBytes(entry.raw_size)}
+                        </span>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={isProtected}
+                            aria-label={`Edit ${displayName}`}
+                            onClick={() => setEditingValue(entry)}
+                          >
+                            <Pencil className="h-3 w-3" />
+                            Edit
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={isProtected}
+                            aria-label={`Delete ${displayName}`}
+                            onClick={() => {
+                              setDeleteError(null);
+                              setDeleteTarget({
+                                kind: "value",
+                                path: currentPath,
+                                name: entry.name,
+                              });
+                            }}
+                            className="hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            Delete
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
@@ -1818,59 +1841,68 @@ export function Registry() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-semibold">Registry</h1>
-          <p className="text-sm text-muted-foreground">
+    <div className="min-w-0 space-y-5">
+      <ScrollGlassHeader
+        title="Registry"
+        tag={activeTab === "issues" ? "Registry Cleaner" : "Hive Editor"}
+        description={
+          <>
             Audit broken registry entries and inspect or edit hives with automatic{" "}
-            <span className="font-mono">.reg</span> backups.
-          </p>
-        </div>
-
-        <div
-          role="tablist"
-          aria-label="Registry workspace view"
-          className="inline-flex rounded-xl border border-border bg-secondary/60 p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "issues"}
-            onClick={() => switchTab("issues")}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
-              activeTab === "issues"
-                ? "bg-card text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            )}
+            <CodeMark>.reg</CodeMark> backups.
+          </>
+        }
+        urgentCopy={
+          activeTab === "issues"
+            ? "Fix critical keys — automatic .reg backups protect every cleanup"
+            : "Protected OS keys stay locked — manual edits export .reg backups automatically"
+        }
+        actions={
+          <div
+            role="tablist"
+            aria-label="Registry workspace view"
+            className="frost-panel inline-flex items-center gap-1 rounded-xl p-1"
           >
-            <Play className="h-3.5 w-3.5" />
-            Registry Cleaner
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeTab === "editor"}
-            onClick={() => switchTab("editor")}
-            className={cn(
-              "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
-              activeTab === "editor"
-                ? "bg-card text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            <BookMarked className="h-3.5 w-3.5" />
-            Registry Explorer &amp; Editor
-          </button>
-        </div>
-      </div>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "issues"}
+              onClick={() => switchTab("issues")}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                activeTab === "issues"
+                  ? "bg-primary/15 text-primary shadow-color-primary"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <Play className="h-3.5 w-3.5" />
+              Registry Cleaner
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeTab === "editor"}
+              onClick={() => switchTab("editor")}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                activeTab === "editor"
+                  ? "bg-primary/15 text-primary shadow-color-primary"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <BookMarked className="h-3.5 w-3.5" />
+              Registry Explorer &amp; Editor
+            </button>
+          </div>
+        }
+      />
 
-      {activeTab === "issues" ? (
-        <RegistryCleanerTab onInspectInEditor={navigateEditorPath} />
-      ) : (
-        <RegistryExplorerTab currentPath={currentEditorPath} onNavigate={navigateEditorPath} />
-      )}
+      <FadeGroup className="space-y-5">
+        {activeTab === "issues" ? (
+          <RegistryCleanerTab onInspectInEditor={navigateEditorPath} />
+        ) : (
+          <RegistryExplorerTab currentPath={currentEditorPath} onNavigate={navigateEditorPath} />
+        )}
+      </FadeGroup>
     </div>
   );
 }

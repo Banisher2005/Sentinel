@@ -366,6 +366,38 @@ describe("Leftovers Page", () => {
     renderWithProviders(["/leftovers"], <Leftovers />);
     expect(await screen.findByText("SQLite read error")).toBeInTheDocument();
   });
+
+  it("renders Frost Atlas KPIs, CodeMark paths, urgent copy, SVH confirmation modal, and strike-highlight on dry-run", async () => {
+    mockedCommands.getLeftovers.mockResolvedValue(SAMPLE_LEFTOVERS);
+    mockedCommands.deleteLeftoverItems.mockResolvedValue({
+      deleted: 2,
+      failed: [],
+      backup_files: [],
+      moved_to_recycle_bin: true,
+      dry_run: true,
+    });
+
+    const { container } = renderWithProviders(["/leftovers"], <Leftovers />);
+    await screen.findByText("C:\\Users\\tanu\\AppData\\Local\\OldApp");
+
+    expect(screen.getByText(/Purge orphans now/i)).toBeInTheDocument();
+    expect(container.querySelectorAll(".num-hero").length).toBeGreaterThanOrEqual(3);
+    expect(container.querySelectorAll("code.code-mark").length).toBeGreaterThanOrEqual(4);
+
+    // Dry-run applies strike-highlight
+    fireEvent.click(screen.getByRole("button", { name: /Select Safe/i }));
+    fireEvent.click(screen.getByLabelText("Dry-Run"));
+    fireEvent.click(screen.getByRole("button", { name: /Delete Selected \(2\)/i }));
+
+    await screen.findByText("Dry-Run Preview");
+    expect(container.querySelectorAll(".strike-highlight").length).toBeGreaterThanOrEqual(2);
+
+    // Confirmation modal uses 90svh cap
+    fireEvent.click(screen.getByLabelText("Dry-Run"));
+    fireEvent.click(screen.getByRole("button", { name: /Delete Selected \(2\)/i }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.querySelector(".max-h-\\[90svh\\]")).not.toBeNull();
+  });
 });
 
 describe("Startup Page", () => {
@@ -484,5 +516,26 @@ describe("Startup Page", () => {
       expect(mockedCommands.scanStartupItems).toHaveBeenCalledTimes(1);
     });
     expect(await screen.findByText("Discord")).toBeInTheDocument();
+  });
+
+  it("renders Frost Atlas KPIs, CodeMark commands/paths, and strike-highlight on disabled startup entries", async () => {
+    mockedCommands.getStartupItems.mockResolvedValue(SAMPLE_STARTUP_ITEMS);
+
+    const { container } = renderWithProviders(["/startup"], <Startup />);
+    expect(await screen.findByText("QuickNote")).toBeInTheDocument();
+
+    expect(container.querySelectorAll(".num-hero").length).toBeGreaterThanOrEqual(3);
+    expect(container.querySelectorAll("code.code-mark").length).toBeGreaterThanOrEqual(5);
+
+    const disabledTitle = screen.getByText("QuickNote");
+    expect(disabledTitle).toHaveClass("strike-highlight");
+
+    const disabledCommand = screen.getByText(
+      "C:\\Users\\tanu\\AppData\\Roaming\\Microsoft\\Windows\\Start Menu\\Programs\\Startup\\QuickNote.lnk.sentinel_disabled"
+    );
+    expect(disabledCommand).toHaveClass("strike-highlight");
+
+    const enabledTitle = screen.getByText("Discord");
+    expect(enabledTitle).not.toHaveClass("strike-highlight");
   });
 });

@@ -115,7 +115,7 @@ describe("SafetyLogs", () => {
   });
 
   it("renders safety guardrails, restore points, .reg backup vault, and audit trail", async () => {
-    renderSafetyLogs();
+    const { container } = renderSafetyLogs();
 
     // Guardrail switches
     const recycleSwitch = await screen.findByRole("switch", {
@@ -132,7 +132,7 @@ describe("SafetyLogs", () => {
     expect(backupSwitch).toHaveAttribute("aria-checked", "true");
     expect(dryRunSwitch).toHaveAttribute("aria-checked", "false");
 
-    // Restore point table
+    // Restore point list
     expect(await screen.findByText("#142")).toBeInTheDocument();
     expect(screen.getByText("MODIFY_SETTINGS")).toBeInTheDocument();
 
@@ -147,6 +147,54 @@ describe("SafetyLogs", () => {
     expect(screen.getByText("Access is denied")).toBeInTheDocument();
     expect(screen.getAllByText("OK")).toHaveLength(2);
     expect(screen.getByText("Failed")).toBeInTheDocument();
+
+    // CodeMark elements for registry keys, backup paths, and audit targets
+    const codeMarks = Array.from(container.querySelectorAll("code.code-mark")).map(
+      (node) => node.textContent
+    );
+    expect(codeMarks).toContain("HKCU\\Software\\OldApp");
+    expect(codeMarks).toContain(
+      "C:\\Users\\tanu\\AppData\\Roaming\\Sentinel\\backups\\oldapp_20260315.reg"
+    );
+    expect(codeMarks).toContain("C:\\ProgramData\\OldApp\\cache.bin");
+  });
+
+  it("enforces Frost Atlas responsive layout, hero zero KPIs, and single-line controls", async () => {
+    mockGetRestorePoints.mockResolvedValue([]);
+    mockListRegistryBackups.mockResolvedValue([]);
+    mockGetActionLogs.mockResolvedValue([]);
+
+    const { container } = renderSafetyLogs();
+
+    await screen.findByText("Safety & Audit Logs");
+
+    // ScrollGlassHeader urgent copy & cobalt tag pill
+    expect(screen.getByText("Guarded")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Protect system first — Create a restore point/i)
+    ).toBeInTheDocument();
+
+    // Hero zeroes use .num-hero
+    const heroZeroes = Array.from(container.querySelectorAll(".num-hero")).filter(
+      (el) => el.textContent === "0"
+    );
+    expect(heroZeroes.length).toBeGreaterThanOrEqual(3);
+
+    // Every button/switch has whitespace-nowrap, shrink-0, and focus ring
+    const buttons = Array.from(container.querySelectorAll("button"));
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const button of buttons) {
+      expect(button.className).toContain("whitespace-nowrap");
+      expect(button.className).toContain("shrink-0");
+      expect(button.className).toContain("focus-visible:ring-2");
+      expect(button.className).toContain("focus-visible:ring-ring");
+    }
+
+    // No tables, no overflow-x-auto, no thin/small text, no divide-y, no gradients
+    expect(container.querySelector("table")).toBeNull();
+    expect(container.innerHTML).not.toMatch(
+      /overflow-x-auto|text-\[10px\]|text-\[11px\]|font-light|divide-y|bg-gradient-/
+    );
   });
 
   it("toggles safety guardrails via updateSafetySettings and surfaces dry-run banner", async () => {

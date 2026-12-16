@@ -5,6 +5,8 @@ import {
   AlertCircle,
   BookMarked,
   FolderOpen,
+  Gauge,
+  Layers,
   Power,
   PowerOff,
   RefreshCw,
@@ -12,9 +14,10 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { CodeMark, FadeGroup, ScrollGlassHeader } from "@/components/ui/code-mark";
 import { commands } from "@/lib/tauri";
+import { cn } from "@/lib/utils";
 import type { StartupItem } from "@/types/system";
 
 type LocationFilter = "all" | StartupItem["location_type"];
@@ -70,24 +73,24 @@ export function getStartupImpactMeta(score: number | null): ImpactMeta {
   if (score === null || !Number.isFinite(score)) {
     return {
       label: "Unrated",
-      className: "border-border bg-muted/60 text-muted-foreground",
+      className: "border-border/50 bg-muted/60 text-muted-foreground",
     };
   }
   if (score <= 35) {
     return {
       label: "Low",
-      className: "border-success/40 bg-success/10 text-success",
+      className: "border-success/40 bg-success/10 text-success shadow-color-success",
     };
   }
   if (score <= 70) {
     return {
       label: "Medium",
-      className: "border-warning/40 bg-warning/10 text-warning",
+      className: "border-warning/40 bg-warning/10 text-warning shadow-color-warning",
     };
   }
   return {
     label: "High",
-    className: "border-destructive/40 bg-destructive/10 text-destructive",
+    className: "border-destructive/40 bg-destructive/10 text-destructive shadow-color-destructive",
   };
 }
 
@@ -202,133 +205,138 @@ function StartupRow({ item }: { item: StartupItem }) {
   };
 
   return (
-    <Card className="glass">
-      <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex min-w-0 flex-1 items-start gap-3">
-          <div
-            className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${
-              item.enabled
-                ? "bg-primary/10 text-primary"
-                : "bg-secondary text-muted-foreground"
-            }`}
-          >
-            <Rocket className="h-5 w-5" />
-          </div>
-          <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-medium text-foreground">{item.name}</p>
-              <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-secondary-foreground">
-                {LOCATION_LABELS[item.location_type]}
-              </span>
-              <span
-                className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide tabular-nums ${impact.className}`}
-              >
-                {impact.label}
-                {item.impact_score !== null ? ` · ${item.impact_score}` : ""}
-              </span>
-              <span
-                className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide ${
-                  item.enabled
-                    ? "border-primary/40 bg-primary/10 text-primary"
-                    : "border-border bg-muted/60 text-muted-foreground"
-                }`}
-              >
-                {item.enabled ? "Enabled" : "Disabled"}
-              </span>
-            </div>
-
-            {item.command && (
-              <p className="break-all font-mono text-xs text-foreground/85">
-                {item.command}
-              </p>
-            )}
-
-            <p className="break-all font-mono text-[11px] text-muted-foreground">
-              {item.location_path}
-            </p>
-
-            {rowError && (
-              <p className="mt-1 flex items-center gap-1 text-xs text-destructive">
-                <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                <span>{rowError}</span>
-              </p>
-            )}
-          </div>
+    <div className="frost-panel flex flex-col gap-3 rounded-xl p-4 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex min-w-0 flex-1 items-start gap-3">
+        <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
+          <Rocket className="h-5 w-5" />
         </div>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <p
+              className={cn(
+                "min-w-0 break-words text-sm font-semibold text-foreground",
+                !item.enabled && "strike-highlight"
+              )}
+            >
+              {item.name}
+            </p>
+            <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide text-primary shadow-color-primary">
+              {LOCATION_LABELS[item.location_type]}
+            </span>
+            <span
+              className={cn(
+                "shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide num-hero",
+                impact.className
+              )}
+            >
+              {impact.label}
+              {item.impact_score !== null ? ` · ${item.impact_score}` : ""}
+            </span>
+            <span
+              className={cn(
+                "shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide",
+                item.enabled
+                  ? "border-primary/40 bg-primary/15 text-primary shadow-color-primary"
+                  : "border-border/50 bg-muted/60 text-muted-foreground"
+              )}
+            >
+              {item.enabled ? "Enabled" : "Disabled"}
+            </span>
+          </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-          {explorerPath && (
-            <Button variant="outline" size="sm" asChild>
-              <Link to={`/explorer?path=${encodeURIComponent(explorerPath)}`}>
-                <FolderOpen className="h-3.5 w-3.5" />
-                <span>Jump to Path</span>
-              </Link>
-            </Button>
+          {item.command && (
+            <div className="min-w-0">
+              <CodeMark className={cn(!item.enabled && "strike-highlight")}>
+                {item.command}
+              </CodeMark>
+            </div>
           )}
 
-          {isRegistryEntry && (
-            <Button variant="outline" size="sm" asChild>
-              <Link
-                to={`/registry?path=${encodeURIComponent(item.location_path)}&tab=editor`}
-              >
-                <BookMarked className="h-3.5 w-3.5" />
-                <span>Jump to Registry</span>
-              </Link>
-            </Button>
-          )}
+          <div className="min-w-0">
+            <CodeMark className="text-muted-foreground">{item.location_path}</CodeMark>
+          </div>
 
+          {rowError && (
+            <p className="mt-1 flex items-center gap-1 text-xs text-destructive">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              <span className="min-w-0 break-all">{rowError}</span>
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        {explorerPath && (
+          <Button variant="outline" size="sm" asChild>
+            <Link to={`/explorer?path=${encodeURIComponent(explorerPath)}`}>
+              <FolderOpen className="h-3.5 w-3.5" />
+              <span>Jump to Path</span>
+            </Link>
+          </Button>
+        )}
+
+        {isRegistryEntry && (
+          <Button variant="outline" size="sm" asChild>
+            <Link
+              to={`/registry?path=${encodeURIComponent(item.location_path)}&tab=editor`}
+            >
+              <BookMarked className="h-3.5 w-3.5" />
+              <span>Jump to Registry</span>
+            </Link>
+          </Button>
+        )}
+
+        <Button
+          variant="outline"
+          size="sm"
+          title={item.enabled ? "Disable" : "Enable"}
+          onClick={toggle}
+          disabled={busyAction !== null}
+        >
+          {item.enabled ? (
+            <PowerOff className="h-3.5 w-3.5" />
+          ) : (
+            <Power className="h-3.5 w-3.5" />
+          )}
+          <span>{item.enabled ? "Disable" : "Enable"}</span>
+        </Button>
+
+        {!confirmDelete ? (
           <Button
             variant="outline"
             size="sm"
-            title={item.enabled ? "Disable" : "Enable"}
-            onClick={toggle}
+            title="Delete"
+            onClick={() => setConfirmDelete(true)}
             disabled={busyAction !== null}
+            className="hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
           >
-            {item.enabled ? (
-              <PowerOff className="h-3.5 w-3.5" />
-            ) : (
-              <Power className="h-3.5 w-3.5" />
-            )}
-            <span>{item.enabled ? "Disable" : "Enable"}</span>
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>Delete</span>
           </Button>
-
-          {!confirmDelete ? (
+        ) : (
+          <div className="flex shrink-0 items-center gap-1 rounded-lg border border-destructive/40 bg-destructive/10 p-1 shadow-color-destructive">
             <Button
-              variant="outline"
+              variant="destructive"
               size="sm"
-              title="Delete"
-              onClick={() => setConfirmDelete(true)}
+              onClick={confirmRemove}
               disabled={busyAction !== null}
-              className="hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
+              className="h-7 px-2.5 text-xs"
             >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Delete</span>
+              {busyAction === "delete" ? "Removing…" : "Confirm"}
             </Button>
-          ) : (
-            <div className="flex items-center gap-1 rounded-md border border-destructive/40 bg-destructive/5 px-1.5 py-0.5">
-              <Button
-                variant="destructive"
-                size="sm"
-                onClick={confirmRemove}
-                disabled={busyAction !== null}
-                className="h-7 px-2 text-xs"
-              >
-                {busyAction === "delete" ? "Removing…" : "Confirm"}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setConfirmDelete(false)}
-                disabled={busyAction !== null}
-                className="h-7 px-2 text-xs"
-              >
-                Cancel
-              </Button>
-            </div>
-          )}
-        </div>
-      </CardContent>
-    </Card>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setConfirmDelete(false)}
+              disabled={busyAction !== null}
+              className="h-7 px-2.5 text-xs"
+            >
+              Cancel
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -354,6 +362,12 @@ export function Startup() {
   const items = useMemo(() => data ?? [], [data]);
   const enabledCount = useMemo(
     () => items.filter((i) => i.enabled).length,
+    [items]
+  );
+  const highImpactCount = useMemo(
+    () =>
+      items.filter((i) => i.impact_score !== null && Number.isFinite(i.impact_score) && i.impact_score > 70)
+        .length,
     [items]
   );
 
@@ -406,131 +420,169 @@ export function Startup() {
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Startup</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground tabular-nums">
-            {items.length > 0
-              ? `${enabledCount} of ${items.length} items run at logon`
-              : "No startup scan loaded yet"}
-          </p>
-        </div>
-        <Button
-          onClick={() => scanMutation.mutate()}
-          disabled={scanMutation.isPending}
-        >
-          <RefreshCw
-            className={`h-4 w-4 ${scanMutation.isPending ? "animate-spin" : ""}`}
-          />
-          {scanMutation.isPending ? "Scanning…" : "Scan Startup Items"}
-        </Button>
-      </div>
+    <div className="min-w-0 space-y-5">
+      <ScrollGlassHeader
+        title="Startup"
+        tag={items.length > 0 ? `${enabledCount} active` : "Logon Audit"}
+        description={
+          items.length > 0
+            ? `${enabledCount} of ${items.length} items run at logon across registry, folders, tasks, and services.`
+            : "Control logon programs, scheduled tasks, and auto-start services."
+        }
+        urgentCopy={
+          highImpactCount > 0
+            ? `${highImpactCount} high-impact logon item(s) — disable unused entries to speed up boot`
+            : "Reversible startup control — disabled items park safely without deletion"
+        }
+        actions={
+          <Button
+            onClick={() => scanMutation.mutate()}
+            disabled={scanMutation.isPending}
+            className="shrink-0 whitespace-nowrap"
+          >
+            <RefreshCw
+              className={cn("h-4 w-4", scanMutation.isPending && "animate-spin")}
+            />
+            {scanMutation.isPending ? "Scanning…" : "Scan Startup Items"}
+          </Button>
+        }
+      />
 
-      {/* Coverage Banner */}
-      <Card className="border-border/70 bg-muted/35">
-        <CardContent className="space-y-2 py-3 text-xs text-muted-foreground">
+      <FadeGroup className="space-y-5">
+        {/* KPI Summary Strip */}
+        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
+          <div className="frost-panel min-w-0 rounded-xl p-4 shadow-color-primary">
+            <div className="flex items-center justify-between gap-2">
+              <p className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Total Entries
+              </p>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
+                <Layers className="h-3.5 w-3.5" />
+              </span>
+            </div>
+            <p className="mt-1.5 text-2xl text-foreground num-hero">{items.length}</p>
+          </div>
+
+          <div className="frost-panel min-w-0 rounded-xl p-4 shadow-color-primary">
+            <div className="flex items-center justify-between gap-2">
+              <p className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                Enabled at Logon
+              </p>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
+                <Power className="h-3.5 w-3.5" />
+              </span>
+            </div>
+            <p className="mt-1.5 text-2xl text-foreground num-hero">{enabledCount}</p>
+          </div>
+
+          <div className="frost-panel min-w-0 rounded-xl p-4 shadow-color-primary">
+            <div className="flex items-center justify-between gap-2">
+              <p className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                High Impact
+              </p>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
+                <Gauge className="h-3.5 w-3.5" />
+              </span>
+            </div>
+            <p className="mt-1.5 text-2xl text-foreground num-hero">{highImpactCount}</p>
+          </div>
+        </div>
+
+        {/* Coverage Banner */}
+        <div className="frost-panel space-y-2.5 rounded-xl p-4 text-xs text-muted-foreground">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-foreground">Monitored Sources:</span>
             {COVERAGE_SOURCES.map((source) => (
               <span
                 key={source}
-                className="rounded-md border border-border/70 bg-background/80 px-2 py-0.5 text-[11px] text-foreground/80"
+                className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary shadow-color-primary"
               >
                 {source}
               </span>
             ))}
           </div>
-          <p>
+          <p className="font-normal">
             Disabled registry entries are reversibly parked under{" "}
-            <span className="font-mono text-foreground/85">
-              HKCU\SOFTWARE\Sentinel\DisabledStartupItems
-            </span>
-            ; startup folder shortcuts are renamed with a{" "}
-            <span className="font-mono text-foreground/85">.sentinel_disabled</span>{" "}
-            suffix.
+            <CodeMark>HKCU\SOFTWARE\Sentinel\DisabledStartupItems</CodeMark>; startup folder
+            shortcuts are renamed with a <CodeMark>.sentinel_disabled</CodeMark> suffix.
           </p>
-        </CardContent>
-      </Card>
+        </div>
 
-      {/* Filters & Search */}
-      <div className="space-y-3">
-        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+        {/* Filters & Search */}
+        <div className="frost-panel space-y-3 rounded-xl p-4">
+          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+            <div
+              className="flex flex-wrap items-center gap-1.5"
+              role="group"
+              aria-label="Filter by location type"
+            >
+              {LOCATION_OPTIONS.map((loc) => (
+                <button
+                  key={loc}
+                  type="button"
+                  aria-pressed={locationFilter === loc}
+                  onClick={() => setLocationFilter(loc)}
+                  className={cn(
+                    "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    locationFilter === loc
+                      ? "border-primary/40 bg-primary/15 text-primary shadow-color-primary"
+                      : "border-border/40 bg-background/60 text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                  )}
+                >
+                  <span>{LOCATION_FILTER_LABELS[loc]}</span>
+                  <span className="opacity-80 num-hero">({locationCounts[loc]})</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full min-w-0 lg:w-72">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                aria-label="Search startup items"
+                placeholder="Search name, command, or path…"
+                className="w-full rounded-lg border border-input bg-background/80 py-1.5 pl-8 pr-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            </div>
+          </div>
+
           <div
             className="flex flex-wrap items-center gap-1.5"
             role="group"
-            aria-label="Filter by location type"
+            aria-label="Filter by status"
           >
-            {LOCATION_OPTIONS.map((loc) => (
+            {STATUS_OPTIONS.map((status) => (
               <button
-                key={loc}
+                key={status}
                 type="button"
-                aria-pressed={locationFilter === loc}
-                onClick={() => setLocationFilter(loc)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                  locationFilter === loc
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "border-input bg-background/70 text-muted-foreground hover:bg-secondary hover:text-foreground"
-                }`}
+                aria-pressed={statusFilter === status}
+                onClick={() => setStatusFilter(status)}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  statusFilter === status
+                    ? "border-primary/40 bg-primary/15 text-primary shadow-color-primary"
+                    : "border-border/40 bg-background/60 text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                )}
               >
-                <span>{LOCATION_FILTER_LABELS[loc]}</span>
-                <span className="tabular-nums opacity-75">
-                  ({locationCounts[loc]})
-                </span>
+                <span>{STATUS_LABELS[status]}</span>
+                <span className="opacity-80 num-hero">({statusCounts[status]})</span>
               </button>
             ))}
           </div>
+        </div>
 
-          <div className="relative w-full lg:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              aria-label="Search startup items"
-              placeholder="Search name, command, or path…"
-              className="w-full rounded-lg border border-input bg-background py-1.5 pl-8 pr-3 text-xs outline-none focus:ring-2 focus:ring-ring"
-            />
+        {isLoading && (
+          <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
+            Loading cached startup items…
           </div>
-        </div>
+        )}
 
-        <div
-          className="flex flex-wrap items-center gap-1.5"
-          role="group"
-          aria-label="Filter by status"
-        >
-          {STATUS_OPTIONS.map((status) => (
-            <button
-              key={status}
-              type="button"
-              aria-pressed={statusFilter === status}
-              onClick={() => setStatusFilter(status)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                statusFilter === status
-                  ? "border-primary bg-primary/10 text-primary"
-                  : "border-input bg-background/70 text-muted-foreground hover:bg-secondary hover:text-foreground"
-              }`}
-            >
-              <span>{STATUS_LABELS[status]}</span>
-              <span className="tabular-nums opacity-75">
-                ({statusCounts[status]})
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {isLoading && (
-        <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
-          Loading cached startup items…
-        </div>
-      )}
-
-      {(isError || scanMutation.isError) && (
-        <Card className="border-destructive/40 bg-destructive/5">
-          <CardContent className="flex items-center gap-3 py-3.5 text-sm text-destructive">
+        {(isError || scanMutation.isError) && (
+          <div className="frost-panel flex items-center gap-3 rounded-xl border-destructive/40 bg-destructive/10 p-3.5 text-sm text-destructive shadow-color-destructive">
             <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>
+            <span className="min-w-0 break-all">
               {isError
                 ? error instanceof Error
                   ? error.message
@@ -539,36 +591,32 @@ export function Startup() {
                   ? scanMutation.error.message
                   : "Startup scan failed"}
             </span>
-          </CardContent>
-        </Card>
-      )}
+          </div>
+        )}
 
-      {!isLoading && items.length === 0 && !scanMutation.isPending && (
-        <Card>
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
+        {!isLoading && items.length === 0 && !scanMutation.isPending && (
+          <div className="frost-panel rounded-xl py-10 text-center text-sm text-muted-foreground">
             No data yet. Click{" "}
             <span className="font-medium text-foreground">Scan Startup Items</span>{" "}
             to enumerate logon entries across registry, folders, tasks, and services.
-          </CardContent>
-        </Card>
-      )}
+          </div>
+        )}
 
-      {!isLoading && items.length > 0 && filtered.length === 0 && (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-8 text-center text-sm text-muted-foreground">
+        {!isLoading && items.length > 0 && filtered.length === 0 && (
+          <div className="frost-panel flex flex-col items-center gap-3 rounded-xl py-8 text-center text-sm text-muted-foreground">
             <p>No startup items match the active filters.</p>
             <Button variant="outline" size="sm" onClick={resetFilters}>
               Reset Filters
             </Button>
-          </CardContent>
-        </Card>
-      )}
+          </div>
+        )}
 
-      <div className="space-y-2">
-        {filtered.map((item) => (
-          <StartupRow key={item.id} item={item} />
-        ))}
-      </div>
+        <div className="space-y-2.5">
+          {filtered.map((item) => (
+            <StartupRow key={item.id} item={item} />
+          ))}
+        </div>
+      </FadeGroup>
     </div>
   );
 }

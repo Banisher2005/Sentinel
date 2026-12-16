@@ -21,9 +21,10 @@ import {
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { CodeMark, FadeGroup, ScrollGlassHeader } from "@/components/ui/code-mark";
 import { AdvancedUninstallDialog } from "@/components/AdvancedUninstallDialog";
 import { commands } from "@/lib/tauri";
-import { formatBytes, formatBytesOrDash } from "@/lib/utils";
+import { cn, formatBytes, formatBytesOrDash } from "@/lib/utils";
 import type { InstalledApp } from "@/types/system";
 
 type SortKey = "name" | "install_size_bytes" | "publisher" | "install_date" | "source";
@@ -47,13 +48,8 @@ const SOURCE_LABELS: Record<CanonicalSource, string> = {
   portable: "Portable",
 };
 
-const SOURCE_BADGE_STYLES: Record<CanonicalSource, string> = {
-  registry: "border-border bg-secondary text-secondary-foreground",
-  msi: "border-primary/30 bg-primary/10 text-primary",
-  store: "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
-  winget: "border-success/30 bg-success/10 text-success",
-  portable: "border-warning/40 bg-warning/15 text-amber-700 dark:text-warning",
-};
+const SOURCE_BADGE_CLASS =
+  "bg-primary/12 text-primary shadow-color-primary";
 
 function normalizeSource(source: string): string {
   return source.trim().toLowerCase();
@@ -74,12 +70,12 @@ function getSourceDisplay(source: string): { label: string; className: string } 
   if (isCanonicalSource(normalized)) {
     return {
       label: SOURCE_LABELS[normalized],
-      className: SOURCE_BADGE_STYLES[normalized],
+      className: SOURCE_BADGE_CLASS,
     };
   }
   return {
     label: source || "Unknown",
-    className: "border-border bg-secondary text-secondary-foreground",
+    className: SOURCE_BADGE_CLASS,
   };
 }
 
@@ -132,11 +128,12 @@ function ActionButton({
       title={title ?? label}
       onClick={onClick}
       disabled={disabled}
-      className={`inline-flex items-center gap-1.5 rounded-md border border-input px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-40",
         destructive
-          ? "hover:border-destructive/50 hover:bg-destructive/10 hover:text-destructive"
-          : "hover:bg-accent hover:text-accent-foreground"
-      }`}
+          ? "bg-destructive/12 text-destructive shadow-color-destructive hover:bg-destructive hover:text-destructive-foreground"
+          : "bg-secondary/80 text-foreground hover:bg-primary/15 hover:text-primary"
+      )}
     >
       <Icon className="h-3.5 w-3.5 shrink-0" />
       <span>{label}</span>
@@ -156,6 +153,7 @@ function AppRow({ app }: { app: InstalledApp }) {
   const targetPath = resolveTargetPath(app);
   const hasRegistryEntry = normalizedSource === "registry" || normalizedSource === "msi";
   const hasModifyPath = Boolean(app.modify_path?.trim());
+  const registryPath = app.registry_path?.trim();
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["installed-apps"] });
 
@@ -174,30 +172,33 @@ function AppRow({ app }: { app: InstalledApp }) {
 
   return (
     <>
-      <Card className="glass">
-        <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
+      <Card className="frost-panel">
+        <CardContent className="flex min-w-0 flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 flex-1 items-start gap-3">
-            <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-secondary">
-              <AppWindow className="h-5 w-5 text-muted-foreground" />
+            <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
+              <AppWindow className="h-5 w-5" />
             </div>
-            <div className="min-w-0 flex-1 space-y-1">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <p className="truncate text-sm font-semibold">{app.name}</p>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <p className="min-w-0 truncate text-sm font-semibold text-foreground">{app.name}</p>
                 <span
-                  className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-medium ${sourceBadge.className}`}
+                  className={cn(
+                    "inline-flex shrink-0 items-center whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-medium",
+                    sourceBadge.className
+                  )}
                 >
                   {sourceBadge.label}
                 </span>
                 {app.is_system_component && (
-                  <span className="inline-flex items-center rounded border border-warning/40 bg-warning/15 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-warning">
+                  <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-md bg-warning/15 px-2 py-0.5 text-xs font-medium text-amber-800 shadow-color-warning dark:text-warning">
                     System/Hidden
                   </span>
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                <span>{app.publisher ?? "Unknown publisher"}</span>
-                {app.version && <span>· {formatVersion(app.version)}</span>}
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-normal text-muted-foreground">
+                <span className="truncate">{app.publisher ?? "Unknown publisher"}</span>
+                {app.version && <span className="tabular-nums">· {formatVersion(app.version)}</span>}
                 {app.architecture && <span>· {app.architecture}</span>}
                 <span className="tabular-nums">
                   · {formatBytesOrDash(app.install_size_bytes)}
@@ -207,31 +208,53 @@ function AppRow({ app }: { app: InstalledApp }) {
                 )}
               </div>
 
-              {app.install_path ? (
-                <p
-                  title={app.install_path}
-                  className="truncate font-mono text-[11px] text-muted-foreground"
-                >
-                  {app.install_path}
-                </p>
-              ) : app.executable_path ? (
-                <p
-                  title={app.executable_path}
-                  className="truncate font-mono text-[11px] text-muted-foreground"
-                >
-                  {app.executable_path}
-                </p>
-              ) : null}
+              {(app.install_path || app.executable_path || registryPath) && (
+                <div className="flex min-w-0 flex-col gap-1 pt-0.5">
+                  {app.install_path && (
+                    <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                      <span className="shrink-0 font-medium">Path</span>
+                      <CodeMark
+                        title={app.install_path}
+                        className="inline-block min-w-0 max-w-full truncate"
+                      >
+                        {app.install_path}
+                      </CodeMark>
+                    </div>
+                  )}
+                  {app.executable_path && (
+                    <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                      <span className="shrink-0 font-medium">Exe</span>
+                      <CodeMark
+                        title={app.executable_path}
+                        className="inline-block min-w-0 max-w-full truncate"
+                      >
+                        {app.executable_path}
+                      </CodeMark>
+                    </div>
+                  )}
+                  {registryPath && (
+                    <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+                      <span className="shrink-0 font-medium">Reg</span>
+                      <CodeMark
+                        title={registryPath}
+                        className="inline-block min-w-0 max-w-full truncate"
+                      >
+                        {registryPath}
+                      </CodeMark>
+                    </div>
+                  )}
+                </div>
+              )}
 
               {actionError && (
-                <p role="alert" className="mt-1 flex items-center gap-1 text-xs text-destructive">
-                  <AlertCircle className="h-3 w-3 shrink-0" /> {actionError}
+                <p role="alert" className="mt-1 flex items-center gap-1 text-xs font-medium text-destructive">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" /> {actionError}
                 </p>
               )}
             </div>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-1.5">
             <ActionButton
               icon={Compass}
               label="Jump to Path"
@@ -253,15 +276,15 @@ function AppRow({ app }: { app: InstalledApp }) {
                 icon={BookMarked}
                 label="Jump to Registry"
                 title={
-                  app.registry_path
-                    ? `Inspect ${app.registry_path} in Registry Editor`
+                  registryPath
+                    ? `Inspect ${registryPath} in Registry Editor`
                     : "No registry path available"
                 }
-                disabled={!app.registry_path.trim()}
+                disabled={!registryPath}
                 onClick={() => {
-                  if (app.registry_path.trim()) {
+                  if (registryPath) {
                     navigate(
-                      `/registry?path=${encodeURIComponent(app.registry_path)}&tab=editor`
+                      `/registry?path=${encodeURIComponent(registryPath)}&tab=editor`
                     );
                   }
                 }}
@@ -294,7 +317,7 @@ function AppRow({ app }: { app: InstalledApp }) {
               }
               disabled={pendingAction !== null || !targetPath}
               onClick={() => run("folder", () => commands.openAppFolder(app.id))}
-              className="inline-flex h-[30px] w-[30px] items-center justify-center rounded-md border border-input text-xs transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-secondary/80 text-xs text-foreground transition-colors hover:bg-primary/15 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-40"
             >
               <FolderOpen className="h-3.5 w-3.5" />
             </button>
@@ -408,7 +431,9 @@ export function InstalledApps() {
         (a) =>
           a.name.toLowerCase().includes(q) ||
           (a.publisher ?? "").toLowerCase().includes(q) ||
-          (a.install_path ?? "").toLowerCase().includes(q)
+          (a.install_path ?? "").toLowerCase().includes(q) ||
+          (a.executable_path ?? "").toLowerCase().includes(q) ||
+          a.registry_path.toLowerCase().includes(q)
       );
     }
 
@@ -439,232 +464,284 @@ export function InstalledApps() {
   const hasActiveFilters =
     sourceFilter !== "all" || query.trim().length > 0 || showSystemComponents;
 
+  const urgentSummary = useMemo(() => {
+    if (scanMutation.isPending) {
+      return "Scanning Registry, MSI, Store, WinGet, and Portable targets now";
+    }
+    if (apps.length === 0) {
+      return "Scan required — audit installed software and leftover targets now";
+    }
+    if (summary.systemCount > 0 && !showSystemComponents) {
+      return `${summary.systemCount} hidden system ${
+        summary.systemCount === 1 ? "component" : "components"
+      } isolated · ${formatBytes(summary.totalSizeBytes)} mapped`;
+    }
+    return `${filtered.length} active targets · ${formatBytes(summary.totalSizeBytes)} mapped`;
+  }, [
+    scanMutation.isPending,
+    apps.length,
+    summary.systemCount,
+    summary.totalSizeBytes,
+    showSystemComponents,
+    filtered.length,
+  ]);
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-        <div>
-          <h1 className="text-2xl font-semibold">Installed Apps</h1>
-          <p className="text-sm text-muted-foreground">
-            {apps.length > 0 ? (
-              <span className="tabular-nums">
-                {filtered.length} of {apps.length} discovered programs
-              </span>
-            ) : (
-              "No scan has been run yet"
-            )}
-          </p>
-        </div>
-        <Button onClick={() => scanMutation.mutate()} disabled={scanMutation.isPending}>
-          <RefreshCw className={`h-4 w-4 ${scanMutation.isPending ? "animate-spin" : ""}`} />
-          {scanMutation.isPending ? "Scanning…" : "Scan"}
-        </Button>
-      </div>
-
-      {/* Discovery Summary Strip */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Card className="glass">
-          <CardContent className="flex items-center justify-between p-4">
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">Total Discovered</p>
-              <p className="mt-1 text-xl font-semibold tabular-nums">{summary.total}</p>
-              <p className="text-[11px] tabular-nums text-muted-foreground">
-                {filtered.length} currently shown
-              </p>
-            </div>
-            <Layers className="h-4 w-4 text-muted-foreground" />
-          </CardContent>
-        </Card>
-
-        <Card className="glass">
-          <CardContent className="flex items-center justify-between p-4">
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">Total Known Size</p>
-              <p className="mt-1 text-xl font-semibold tabular-nums">
-                {formatBytes(summary.totalSizeBytes)}
-              </p>
-              <p className="text-[11px] tabular-nums text-muted-foreground">
-                {summary.sizedCount} of {summary.total} reporting size
-              </p>
-            </div>
-            <HardDrive className="h-4 w-4 text-muted-foreground" />
-          </CardContent>
-        </Card>
-
-        <Card className="glass">
-          <CardContent className="flex items-center justify-between p-4">
-            <div>
-              <p className="text-xs font-medium text-muted-foreground">Hidden / System</p>
-              <p className="mt-1 text-xl font-semibold tabular-nums">{summary.systemCount}</p>
-              <p className="text-[11px] text-muted-foreground">
-                {showSystemComponents ? "Included in list" : "Filtered by default"}
-              </p>
-            </div>
-            <EyeOff className="h-4 w-4 text-muted-foreground" />
-          </CardContent>
-        </Card>
-
-        <Card className="glass">
-          <CardContent className="flex items-center justify-between p-4">
-            <div className="min-w-0">
-              <p className="text-xs font-medium text-muted-foreground">
-                Store / WinGet / Portable
-              </p>
-              <p className="mt-1 text-xl font-semibold tabular-nums">
-                {summary.storeCount + summary.wingetCount + summary.portableCount}
-              </p>
-              <p className="truncate text-[11px] tabular-nums text-muted-foreground">
-                Store {summary.storeCount} · WinGet {summary.wingetCount} · Portable{" "}
-                {summary.portableCount}
-              </p>
-            </div>
-            <Package className="h-4 w-4 shrink-0 text-muted-foreground" />
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Source Filter Pills */}
-      <div
-        role="group"
-        aria-label="Filter apps by discovery source"
-        className="flex flex-wrap items-center gap-1.5"
-      >
-        {SOURCE_FILTERS.map(({ key, label }) => {
-          const active = sourceFilter === key;
-          return (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={active}
-              onClick={() => setSourceFilter(key)}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
-                active
-                  ? "border-primary bg-primary text-primary-foreground shadow-sm"
-                  : "border-input bg-background text-muted-foreground hover:bg-secondary hover:text-foreground"
-              }`}
-            >
-              <span>{label}</span>
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] tabular-nums leading-none ${
-                  active
-                    ? "bg-primary-foreground/20 text-primary-foreground"
-                    : "bg-secondary text-secondary-foreground"
-                }`}
-              >
-                {sourceCounts[key]}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Search, Sort & Hidden Toggle */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            aria-label="Search installed apps"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by name, publisher, or install path…"
-            className="w-full rounded-lg border border-input bg-background py-2 pl-9 pr-8 text-sm outline-none focus:ring-2 focus:ring-ring"
-          />
-          {query && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => setQuery("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2">
-          <ArrowUpDown className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <select
-            aria-label="Sort apps by"
-            value={sortKey}
-            onChange={(e) => setSortKey(e.target.value as SortKey)}
-            className="rounded-lg border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
+    <div className="min-w-0 space-y-5">
+      <ScrollGlassHeader
+        title="Installed Apps"
+        tag={
+          apps.length > 0 ? (
+            <span className="num-hero text-xs">{apps.length} Indexed</span>
+          ) : (
+            "Scan Required"
+          )
+        }
+        description={
+          apps.length > 0 ? (
+            <span className="num-hero font-normal text-muted-foreground">
+              {filtered.length} of {apps.length} discovered programs
+            </span>
+          ) : (
+            "No scan has been run yet"
+          )
+        }
+        urgentCopy={urgentSummary}
+        actions={
+          <Button
+            onClick={() => scanMutation.mutate()}
+            disabled={scanMutation.isPending}
+            className="whitespace-nowrap shrink-0 shadow-color-primary"
           >
-            <option value="name">Name</option>
-            <option value="install_size_bytes">Size</option>
-            <option value="publisher">Publisher</option>
-            <option value="install_date">Install Date</option>
-            <option value="source">Source</option>
-          </select>
+            <RefreshCw className={`h-4 w-4 ${scanMutation.isPending ? "animate-spin" : ""}`} />
+            {scanMutation.isPending ? "Scanning…" : "Scan"}
+          </Button>
+        }
+      />
+
+      <FadeGroup className="space-y-5">
+        {/* Discovery Summary Strip */}
+        <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Card className="frost-panel">
+            <CardContent className="flex min-w-0 items-center justify-between gap-3 p-4">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-muted-foreground">Total Discovered</p>
+                <p className="num-hero mt-1 text-2xl text-foreground">{summary.total}</p>
+                <p className="num-hero text-xs font-normal text-muted-foreground">
+                  {filtered.length} currently shown
+                </p>
+              </div>
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
+                <Layers className="h-4 w-4" />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="frost-panel">
+            <CardContent className="flex min-w-0 items-center justify-between gap-3 p-4">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-muted-foreground">Total Known Size</p>
+                <p className="num-hero mt-1 text-2xl text-foreground">
+                  {formatBytes(summary.totalSizeBytes)}
+                </p>
+                <p className="num-hero text-xs font-normal text-muted-foreground">
+                  {summary.sizedCount} of {summary.total} reporting size
+                </p>
+              </div>
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
+                <HardDrive className="h-4 w-4" />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="frost-panel">
+            <CardContent className="flex min-w-0 items-center justify-between gap-3 p-4">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-muted-foreground">Hidden / System</p>
+                <p className="num-hero mt-1 text-2xl text-foreground">{summary.systemCount}</p>
+                <p className="text-xs font-normal text-muted-foreground">
+                  {showSystemComponents ? "Included in list" : "Filtered by default"}
+                </p>
+              </div>
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
+                <EyeOff className="h-4 w-4" />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="frost-panel">
+            <CardContent className="flex min-w-0 items-center justify-between gap-3 p-4">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Store / WinGet / Portable
+                </p>
+                <p className="num-hero mt-1 text-2xl text-foreground">
+                  {summary.storeCount + summary.wingetCount + summary.portableCount}
+                </p>
+                <p className="num-hero truncate text-xs font-normal text-muted-foreground">
+                  Store {summary.storeCount} · WinGet {summary.wingetCount} · Portable{" "}
+                  {summary.portableCount}
+                </p>
+              </div>
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
+                <Package className="h-4 w-4" />
+              </div>
+            </CardContent>
+          </Card>
         </div>
 
-        <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-          <input
-            type="checkbox"
-            checked={showSystemComponents}
-            onChange={(e) => setShowSystemComponents(e.target.checked)}
-          />
-          <span>Show hidden / system components</span>
-        </label>
-      </div>
-
-      {isLoading && (
-        <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
-          Loading cached apps…
-        </div>
-      )}
-
-      {isError && (
-        <Card className="border-destructive/40">
-          <CardContent className="flex items-center gap-3 py-4 text-sm">
-            <AlertCircle className="h-4 w-4 shrink-0 text-destructive" />
-            {error instanceof Error ? error.message : "Failed to load installed apps"}
-          </CardContent>
-        </Card>
-      )}
-
-      {scanMutation.isError && (
-        <Card className="border-destructive/40">
-          <CardContent className="flex items-center gap-3 py-4 text-sm">
-            <AlertCircle className="h-4 w-4 shrink-0 text-destructive" />
-            {scanMutation.error instanceof Error ? scanMutation.error.message : "Scan failed"}
-          </CardContent>
-        </Card>
-      )}
-
-      {!isLoading && apps.length === 0 && !scanMutation.isPending && (
-        <Card>
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            No data yet. Click <span className="font-medium text-foreground">Scan</span> to discover
-            installed programs across Registry, MSI, Store, WinGet, and Portable locations.
-          </CardContent>
-        </Card>
-      )}
-
-      {!isLoading && apps.length > 0 && filtered.length === 0 && (
-        <Card>
-          <CardContent className="flex flex-col items-center gap-3 py-10 text-center text-sm text-muted-foreground">
-            <p>No applications match the current filters.</p>
-            {hasActiveFilters && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setQuery("");
-                  setSourceFilter("all");
-                  setShowSystemComponents(false);
-                }}
+        {/* Source Filter Pills */}
+        <div
+          role="group"
+          aria-label="Filter apps by discovery source"
+          className="flex min-w-0 flex-wrap items-center gap-2"
+        >
+          {SOURCE_FILTERS.map(({ key, label }) => {
+            const active = sourceFilter === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setSourceFilter(key)}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                  active
+                    ? "bg-primary text-primary-foreground shadow-color-primary"
+                    : "bg-primary/10 text-primary hover:bg-primary/18"
+                )}
               >
-                Reset filters
-              </Button>
-            )}
-          </CardContent>
-        </Card>
-      )}
+                <span>{label}</span>
+                <span
+                  className={cn(
+                    "num-hero rounded-full px-1.5 py-0.5 text-xs leading-none",
+                    active
+                      ? "bg-primary-foreground/20 text-primary-foreground"
+                      : "bg-primary/15 text-primary"
+                  )}
+                >
+                  {sourceCounts[key]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
-      <div className="space-y-2">
-        {filtered.map((app) => (
-          <AppRow key={app.id} app={app} />
-        ))}
-      </div>
+        {/* Search, Sort & Hidden Toggle */}
+        <div className="frost-panel flex min-w-0 flex-col gap-3 rounded-xl p-3 sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              aria-label="Search installed apps"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by name, publisher, or install path…"
+              className="w-full min-w-0 rounded-lg bg-background/70 py-2 pl-9 pr-8 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            {query && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => setQuery("")}
+                className="absolute right-2.5 top-1/2 shrink-0 -translate-y-1/2 whitespace-nowrap rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <ArrowUpDown className="h-4 w-4 shrink-0 text-primary" />
+            <select
+              aria-label="Sort apps by"
+              value={sortKey}
+              onChange={(e) => setSortKey(e.target.value as SortKey)}
+              className="rounded-lg bg-background/70 px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="name">Name</option>
+              <option value="install_size_bytes">Size</option>
+              <option value="publisher">Publisher</option>
+              <option value="install_date">Install Date</option>
+              <option value="source">Source</option>
+            </select>
+          </div>
+
+          <label className="flex shrink-0 cursor-pointer items-center gap-2 text-xs font-medium text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={showSystemComponents}
+              onChange={(e) => setShowSystemComponents(e.target.checked)}
+              className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            <span>Show hidden / system components</span>
+          </label>
+        </div>
+
+        {isLoading && (
+          <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
+            Loading cached apps…
+          </div>
+        )}
+
+        {isError && (
+          <Card className="frost-panel border-destructive/40 shadow-color-destructive">
+            <CardContent className="flex items-center gap-3 py-4 text-sm">
+              <AlertCircle className="h-4 w-4 shrink-0 text-destructive" />
+              <span className="min-w-0 break-words">
+                {error instanceof Error ? error.message : "Failed to load installed apps"}
+              </span>
+            </CardContent>
+          </Card>
+        )}
+
+        {scanMutation.isError && (
+          <Card className="frost-panel border-destructive/40 shadow-color-destructive">
+            <CardContent className="flex items-center gap-3 py-4 text-sm">
+              <AlertCircle className="h-4 w-4 shrink-0 text-destructive" />
+              <span className="min-w-0 break-words">
+                {scanMutation.error instanceof Error ? scanMutation.error.message : "Scan failed"}
+              </span>
+            </CardContent>
+          </Card>
+        )}
+
+        {!isLoading && apps.length === 0 && !scanMutation.isPending && (
+          <Card className="frost-panel">
+            <CardContent className="py-10 text-center text-sm text-muted-foreground">
+              No data yet. Click <span className="font-medium text-foreground">Scan</span> to discover
+              installed programs across Registry, MSI, Store, WinGet, and Portable locations.
+            </CardContent>
+          </Card>
+        )}
+
+        {!isLoading && apps.length > 0 && filtered.length === 0 && (
+          <Card className="frost-panel">
+            <CardContent className="flex flex-col items-center gap-3 py-10 text-center text-sm text-muted-foreground">
+              <p>No applications match the current filters.</p>
+              {hasActiveFilters && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="whitespace-nowrap shrink-0"
+                  onClick={() => {
+                    setQuery("");
+                    setSourceFilter("all");
+                    setShowSystemComponents(false);
+                  }}
+                >
+                  Reset filters
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        <div className="min-w-0 space-y-2.5">
+          {filtered.map((app) => (
+            <AppRow key={app.id} app={app} />
+          ))}
+        </div>
+      </FadeGroup>
     </div>
   );
 }

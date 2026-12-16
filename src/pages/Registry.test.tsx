@@ -468,4 +468,46 @@ describe("Registry page", () => {
     expect(await screen.findByText(/Access denied to key/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
+
+  it("renders Frost Atlas design elements: num-hero KPIs, CodeMark paths, strike-highlight, SVH modals, and urgent copy", async () => {
+    mockedCommands.getRegistryIssues.mockResolvedValue(SAMPLE_ISSUES);
+    mockedCommands.fixRegistryIssues.mockResolvedValue({
+      fixed: 1,
+      failed: [],
+      backup_files: ["C:\\ProgramData\\Sentinel\\backups\\frost_dry.reg"],
+      dry_run: true,
+    });
+
+    const { container } = renderRegistry("/registry");
+    expect(await screen.findByText(/GhostUpdater/i)).toBeInTheDocument();
+
+    // Urgent copy & num-hero KPI metrics
+    expect(screen.getByText(/Fix critical keys/i)).toBeInTheDocument();
+    expect(container.querySelectorAll(".num-hero").length).toBeGreaterThanOrEqual(4);
+    expect(container.querySelectorAll("code.code-mark").length).toBeGreaterThanOrEqual(3);
+
+    // Dry-run applies strike-highlight to simulated fixed issue
+    fireEvent.click(screen.getByRole("button", { name: "Select Safe Only" }));
+    fireEvent.click(screen.getByLabelText(/Dry-Run/i));
+    fireEvent.click(screen.getByRole("button", { name: /Fix Selected \(1\)/i }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.querySelector(".max-h-\\[90svh\\]")).not.toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: /Run Dry-Run/i }));
+
+    await screen.findByRole("status");
+    expect(container.querySelector(".strike-highlight")).not.toBeNull();
+  });
+
+  it("renders protected OS key urgency label and responsive value rows without horizontal table overflow", async () => {
+    mockedCommands.browseRegistryKey.mockResolvedValue(PROTECTED_BROWSE);
+
+    const { container } = renderRegistry("/registry?path=HKLM%5CSYSTEM%5CCurrentControlSet%5CControl");
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/Protected OS key — locked/i);
+    expect(container.querySelector("table")).toBeNull();
+    expect(container.querySelector(".overflow-x-auto")).toBeNull();
+    expect(container.querySelectorAll("code.code-mark").length).toBeGreaterThanOrEqual(2);
+  });
 });

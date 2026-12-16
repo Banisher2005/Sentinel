@@ -164,9 +164,21 @@ describe("InstalledApps", () => {
     // Hidden system component is excluded initially
     expect(screen.queryByText("Microsoft Visual C++ Redistributable")).not.toBeInTheDocument();
 
-    // Visible apps display truncated monospace install paths and sizes
-    expect(screen.getByText("C:\\Program Files\\Mozilla Firefox")).toBeInTheDocument();
+    // Visible apps display truncated CodeMark install, executable, and registry paths and sizes
+    const firefoxPath = screen.getByText("C:\\Program Files\\Mozilla Firefox");
+    expect(firefoxPath).toBeInTheDocument();
+    expect(firefoxPath).toHaveClass("code-mark");
+    expect(
+      screen.getByText(
+        "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Mozilla Firefox"
+      )
+    ).toHaveClass("code-mark");
+    expect(screen.getByText("C:\\PortableApps\\Rufus\\rufus.exe")).toHaveClass("code-mark");
     expect(screen.getByText(/512\.0 MB/)).toBeInTheDocument();
+
+    // Summary counts use .num-hero
+    expect(screen.getByText("Total Discovered").nextElementSibling).toHaveClass("num-hero");
+    expect(screen.getByText("Hidden / System").nextElementSibling).toHaveClass("num-hero");
   });
 
   it("filters by source pills with per-source counts and supports search + sort", async () => {
@@ -399,14 +411,21 @@ describe("InstalledApps", () => {
       })
     );
 
-    // Dry-run banner, backup file path, and leftover CTA alert are displayed
+    // Dry-run banner, CodeMark backup/command paths, .strike-highlight target, and urgent leftover CTA are displayed
     expect(await within(dialog).findByText("Dry-Run Simulation")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
+        "\"C:\\Program Files\\Mozilla Firefox\\uninstall\\helper.exe\" -ms"
+      )
+    ).toHaveClass("code-mark");
     expect(
       within(dialog).getByText(
         "C:\\Users\\tanu\\AppData\\Roaming\\Sentinel\\backups\\firefox_123.reg"
       )
-    ).toBeInTheDocument();
-    expect(within(dialog).getByText(/leftover items detected/i)).toBeInTheDocument();
+    ).toHaveClass("code-mark");
+    expect(within(dialog).getByText("Leftovers detected — Clean now")).toBeInTheDocument();
+    expect(within(dialog).getByText(/residual items remain/i)).toBeInTheDocument();
+    expect(dialog.querySelector(".strike-highlight")).not.toBeNull();
 
     const ctaBtn = within(dialog).getByRole("button", { name: /View & Clean Leftovers/i });
     fireEvent.click(ctaBtn);
@@ -440,6 +459,8 @@ describe("InstalledApps", () => {
     fireEvent.click(within(zipCard).getByRole("button", { name: "Uninstall" }));
 
     const dialog = await screen.findByRole("dialog");
+    expect(dialog.firstElementChild).toHaveClass("max-h-[90svh]", "overflow-x-hidden");
+
     fireEvent.click(within(dialog).getByRole("radio", { name: /force/i }));
 
     const removeLeftoversCheckbox = within(dialog).getByLabelText(
@@ -448,7 +469,12 @@ describe("InstalledApps", () => {
     expect(removeLeftoversCheckbox).toBeChecked();
     expect(removeLeftoversCheckbox).toBeDisabled();
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Uninstall" }));
+    // Pre-run removal targets are highlighted with .strike-highlight in force mode
+    expect(
+      within(dialog).getByText("C:\\Program Files\\7-Zip")
+    ).toHaveClass("code-mark", "strike-highlight");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Purge app" }));
 
     await waitFor(() =>
       expect(mockedCommands.advancedUninstallApp).toHaveBeenCalledWith(2, {
@@ -462,10 +488,30 @@ describe("InstalledApps", () => {
     );
 
     expect(await within(dialog).findByText("Uninstall completed")).toBeInTheDocument();
+    expect(within(dialog).getByText("C:\\Program Files\\7-Zip")).toHaveClass(
+      "code-mark",
+      "strike-highlight"
+    );
+    expect(
+      within(dialog).getByText(
+        "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{23170F69-40C1-2702-2408-000001000000}"
+      )
+    ).toHaveClass("code-mark", "strike-highlight");
     expect(within(dialog).queryByText("Dry-Run Simulation")).not.toBeInTheDocument();
     expect(
       within(dialog).queryByRole("button", { name: /View & Clean Leftovers/i })
     ).not.toBeInTheDocument();
+  });
+
+  it("uses Frost Atlas .num-hero zeros and omits sub-12px text classes", async () => {
+    mockedCommands.getInstalledApps.mockResolvedValueOnce([]);
+    const { container } = renderInstalledApps();
+
+    expect(await screen.findByText(/No data yet/i)).toBeInTheDocument();
+    expect(screen.getByText("Total Discovered").nextElementSibling).toHaveClass("num-hero");
+    expect(screen.getByText("Total Discovered").nextElementSibling).toHaveTextContent("0");
+    expect(container.querySelector('[class*="text-[10px]"]')).toBeNull();
+    expect(container.querySelector('[class*="text-[11px]"]')).toBeNull();
   });
 
   it("handles empty state, Scan button, and query error state", async () => {

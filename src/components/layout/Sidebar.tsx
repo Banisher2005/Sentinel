@@ -50,6 +50,9 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
+const FOCUS_RING_CLASS =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+
 function getInitialDarkMode(): boolean {
   if (typeof window === "undefined") return true;
   const saved = window.localStorage.getItem("sentinel-theme");
@@ -72,14 +75,14 @@ export function Sidebar() {
   }, [isDark]);
 
   return (
-    <aside className="glass-strong flex h-full w-64 shrink-0 flex-col border-r border-border/60 py-4">
+    <aside className="glass-strong flex h-full w-64 shrink-0 flex-col border-r border-border/20 py-4">
       <div className="mb-5 flex items-center gap-2.5 px-5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/15 text-primary ring-1 ring-primary/30">
-          <ShieldCheck className="h-5 w-5" />
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary shadow-color-primary">
+          <ShieldCheck className="h-5 w-5 shrink-0" />
         </div>
-        <div>
-          <p className="text-sm font-semibold tracking-tight leading-none">Sentinel</p>
-          <p className="mt-1 text-[11px] leading-none text-muted-foreground">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold leading-none tracking-tight">Sentinel</p>
+          <p className="mt-1 text-xs font-normal leading-none text-muted-foreground">
             Windows System Utility
           </p>
         </div>
@@ -88,7 +91,7 @@ export function Sidebar() {
       <nav className="no-scrollbar flex-1 space-y-5 overflow-y-auto px-3">
         {NAV_GROUPS.map((group) => (
           <div key={group.title}>
-            <p className="mb-1.5 px-2.5 text-[11px] font-medium text-muted-foreground">
+            <p className="mb-1.5 px-2.5 text-xs font-medium text-muted-foreground">
               {group.title}
             </p>
             <ul className="space-y-0.5">
@@ -99,15 +102,16 @@ export function Sidebar() {
                     end={item.path === "/"}
                     className={({ isActive }) =>
                       cn(
-                        "flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm transition-colors",
+                        "flex items-center gap-3 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm transition-[background-color,color,box-shadow] duration-150",
+                        FOCUS_RING_CLASS,
                         isActive
-                          ? "bg-primary/12 text-primary font-medium ring-1 ring-primary/20"
-                          : "text-foreground/80 hover:bg-secondary/80 hover:text-foreground"
+                          ? "bg-primary/15 font-medium text-primary shadow-color-primary"
+                          : "font-normal text-foreground/80 hover:bg-secondary/75 hover:text-foreground"
                       )
                     }
                   >
                     <item.icon className="h-4 w-4 shrink-0" />
-                    <span>{item.label}</span>
+                    <span className="truncate">{item.label}</span>
                   </NavLink>
                 </li>
               ))}
@@ -116,10 +120,13 @@ export function Sidebar() {
         ))}
       </nav>
 
-      <div className="mt-auto space-y-2 border-t border-border/60 px-3 pt-3">
+      <div className="mt-auto space-y-2 px-3 pt-3">
         <NavLink
           to="/safety"
-          className="flex items-center gap-2 rounded-lg border border-border/60 bg-secondary/40 px-2.5 py-2 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          className={cn(
+            "flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-secondary/45 px-2.5 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary/80 hover:text-foreground",
+            FOCUS_RING_CLASS
+          )}
         >
           <Lock className="h-3.5 w-3.5 shrink-0 text-success" />
           <span className="truncate">Safety Guardrails Active</span>
@@ -128,13 +135,22 @@ export function Sidebar() {
           type="button"
           onClick={() => setIsDark((prev) => !prev)}
           aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
-          className="flex w-full items-center justify-between rounded-lg border border-border/60 px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground"
+          className={cn(
+            "flex w-full shrink-0 items-center justify-between whitespace-nowrap rounded-lg bg-secondary/45 px-2.5 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary/80 hover:text-foreground",
+            FOCUS_RING_CLASS
+          )}
         >
-          <span className="flex items-center gap-2">
-            {isDark ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
-            {isDark ? "Dark Theme" : "Light Theme"}
+          <span className="flex items-center gap-2 whitespace-nowrap">
+            {isDark ? (
+              <Moon className="h-3.5 w-3.5 shrink-0" />
+            ) : (
+              <Sun className="h-3.5 w-3.5 shrink-0" />
+            )}
+            <span>{isDark ? "Dark Theme" : "Light Theme"}</span>
           </span>
-          <span className="text-[11px] opacity-75">Switch</span>
+          <span className="shrink-0 text-xs font-normal text-muted-foreground">
+            Switch
+          </span>
         </button>
       </div>
     </aside>
