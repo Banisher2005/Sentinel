@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CodeMark, FadeGroup, ScrollGlassHeader } from "@/components/ui/code-mark";
+import { NerdModeToggle } from "@/components/ui/nerd-toggle";
+import { useNerdMode } from "@/lib/nerd-mode";
 import { commands } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import type { StartupItem } from "@/types/system";
@@ -32,7 +34,7 @@ const LOCATION_OPTIONS: readonly LocationFilter[] = [
   "service",
 ];
 
-const LOCATION_LABELS: Record<StartupItem["location_type"], string> = {
+const LOCATION_LABELS_NERD: Record<StartupItem["location_type"], string> = {
   registry_run: "Registry (Run)",
   run_once: "Registry (RunOnce)",
   startup_folder: "Startup Folder",
@@ -40,13 +42,30 @@ const LOCATION_LABELS: Record<StartupItem["location_type"], string> = {
   service: "Auto-Start Service",
 };
 
-const LOCATION_FILTER_LABELS: Record<LocationFilter, string> = {
+const LOCATION_LABELS_SIMPLE: Record<StartupItem["location_type"], string> = {
+  registry_run: "Sign-In Settings",
+  run_once: "One-Time Sign-In",
+  startup_folder: "Startup Folder",
+  scheduled_task: "Timed Task",
+  service: "Background Service",
+};
+
+const LOCATION_FILTER_LABELS_NERD: Record<LocationFilter, string> = {
   all: "All Locations",
   registry_run: "Registry Run",
   run_once: "RunOnce",
   startup_folder: "Startup Folders",
   scheduled_task: "Scheduled Tasks",
   service: "Auto-Start Services",
+};
+
+const LOCATION_FILTER_LABELS_SIMPLE: Record<LocationFilter, string> = {
+  all: "All Locations",
+  registry_run: "Sign-In Settings",
+  run_once: "One-Time Sign-In",
+  startup_folder: "Startup Folder",
+  scheduled_task: "Timed Task",
+  service: "Background Service",
 };
 
 const STATUS_OPTIONS: readonly StatusFilter[] = ["all", "enabled", "disabled"];
@@ -57,15 +76,23 @@ const STATUS_LABELS: Record<StatusFilter, string> = {
   disabled: "Disabled",
 };
 
-const COVERAGE_SOURCES = [
+const COVERAGE_SOURCES_NERD = [
   "Registry Run/RunOnce",
   "Startup Folders",
   "Scheduled Tasks",
   "Auto-Start Services",
 ] as const;
 
+const COVERAGE_SOURCES_SIMPLE = [
+  "Sign-In Settings",
+  "Startup Folder",
+  "Timed Tasks",
+  "Background Services",
+] as const;
+
 interface ImpactMeta {
   label: "Low" | "Medium" | "High" | "Unrated";
+  simpleLabel: "Light impact" | "Medium impact" | "Heavy impact" | "Unknown impact";
   className: string;
 }
 
@@ -73,23 +100,27 @@ export function getStartupImpactMeta(score: number | null): ImpactMeta {
   if (score === null || !Number.isFinite(score)) {
     return {
       label: "Unrated",
+      simpleLabel: "Unknown impact",
       className: "border-border/50 bg-muted/60 text-muted-foreground",
     };
   }
   if (score <= 35) {
     return {
       label: "Low",
+      simpleLabel: "Light impact",
       className: "border-success/40 bg-success/10 text-success shadow-color-success",
     };
   }
   if (score <= 70) {
     return {
       label: "Medium",
+      simpleLabel: "Medium impact",
       className: "border-warning/40 bg-warning/10 text-warning shadow-color-warning",
     };
   }
   return {
     label: "High",
+    simpleLabel: "Heavy impact",
     className: "border-destructive/40 bg-destructive/10 text-destructive shadow-color-destructive",
   };
 }
@@ -157,7 +188,7 @@ export function resolveStartupExplorerPath(item: StartupItem): string | null {
   return null;
 }
 
-function StartupRow({ item }: { item: StartupItem }) {
+function StartupRow({ item, nerdMode }: { item: StartupItem; nerdMode: boolean }) {
   const queryClient = useQueryClient();
   const [busyAction, setBusyAction] = useState<"toggle" | "delete" | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -221,7 +252,7 @@ function StartupRow({ item }: { item: StartupItem }) {
               {item.name}
             </p>
             <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide text-primary shadow-color-primary">
-              {LOCATION_LABELS[item.location_type]}
+              {(nerdMode ? LOCATION_LABELS_NERD : LOCATION_LABELS_SIMPLE)[item.location_type]}
             </span>
             <span
               className={cn(
@@ -229,8 +260,11 @@ function StartupRow({ item }: { item: StartupItem }) {
                 impact.className
               )}
             >
-              {impact.label}
-              {item.impact_score !== null ? ` · ${item.impact_score}` : ""}
+              {nerdMode
+                ? item.impact_score !== null
+                  ? `Impact ${item.impact_score}/100`
+                  : impact.label
+                : impact.simpleLabel}
             </span>
             <span
               className={cn(
@@ -244,7 +278,7 @@ function StartupRow({ item }: { item: StartupItem }) {
             </span>
           </div>
 
-          {item.command && (
+          {nerdMode && item.command && (
             <div className="min-w-0">
               <CodeMark className={cn(!item.enabled && "strike-highlight")}>
                 {item.command}
@@ -252,9 +286,11 @@ function StartupRow({ item }: { item: StartupItem }) {
             </div>
           )}
 
-          <div className="min-w-0">
-            <CodeMark className="text-muted-foreground">{item.location_path}</CodeMark>
-          </div>
+          {nerdMode && (
+            <div className="min-w-0">
+              <CodeMark className="text-muted-foreground">{item.location_path}</CodeMark>
+            </div>
+          )}
 
           {rowError && (
             <p className="mt-1 flex items-center gap-1 text-xs text-destructive">
@@ -270,7 +306,7 @@ function StartupRow({ item }: { item: StartupItem }) {
           <Button variant="outline" size="sm" asChild>
             <Link to={`/explorer?path=${encodeURIComponent(explorerPath)}`}>
               <FolderOpen className="h-3.5 w-3.5" />
-              <span>Jump to Path</span>
+              <span>{nerdMode ? "Jump to Path" : "Open Folder"}</span>
             </Link>
           </Button>
         )}
@@ -281,7 +317,7 @@ function StartupRow({ item }: { item: StartupItem }) {
               to={`/registry?path=${encodeURIComponent(item.location_path)}&tab=editor`}
             >
               <BookMarked className="h-3.5 w-3.5" />
-              <span>Jump to Registry</span>
+              <span>{nerdMode ? "Jump to Registry" : "View Setting"}</span>
             </Link>
           </Button>
         )}
@@ -341,6 +377,12 @@ function StartupRow({ item }: { item: StartupItem }) {
 }
 
 export function Startup() {
+  const { nerdMode } = useNerdMode();
+  const locationFilterLabels = nerdMode
+    ? LOCATION_FILTER_LABELS_NERD
+    : LOCATION_FILTER_LABELS_SIMPLE;
+  const coverageSources = nerdMode ? COVERAGE_SOURCES_NERD : COVERAGE_SOURCES_SIMPLE;
+
   const queryClient = useQueryClient();
   const [locationFilter, setLocationFilter] = useState<LocationFilter>("all");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -405,8 +447,8 @@ export function Startup() {
       if (statusFilter === "disabled" && item.enabled) return false;
       if (q) {
         const hay = `${item.name} ${item.command ?? ""} ${item.location_path} ${
-          LOCATION_LABELS[item.location_type]
-        }`.toLowerCase();
+          LOCATION_LABELS_NERD[item.location_type]
+        } ${LOCATION_LABELS_SIMPLE[item.location_type]}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -422,29 +464,44 @@ export function Startup() {
   return (
     <div className="min-w-0 space-y-5">
       <ScrollGlassHeader
-        title="Startup"
-        tag={items.length > 0 ? `${enabledCount} active` : "Logon Audit"}
-        description={
+        title={nerdMode ? "Startup" : "Sign-In Apps"}
+        tag={
           items.length > 0
-            ? `${enabledCount} of ${items.length} items run at logon across registry, folders, tasks, and services.`
-            : "Control logon programs, scheduled tasks, and auto-start services."
+            ? `${enabledCount} active`
+            : nerdMode
+              ? "Logon Audit"
+              : "Sign-In Check"
+        }
+        description={
+          nerdMode
+            ? items.length > 0
+              ? `${enabledCount} of ${items.length} items run at logon across registry, folders, tasks, and services.`
+              : "Control logon programs, scheduled tasks, and auto-start services."
+            : "Control which programs start automatically when you sign in to Windows."
         }
         urgentCopy={
           highImpactCount > 0
-            ? `${highImpactCount} high-impact logon item(s) — disable unused entries to speed up boot`
-            : "Reversible startup control — disabled items park safely without deletion"
+            ? nerdMode
+              ? `${highImpactCount} high-impact logon item(s) — disable unused entries to speed up boot`
+              : `${highImpactCount} app(s) may slow down sign-in — turn off ones you don't need`
+            : nerdMode
+              ? "Reversible startup control — disabled items park safely without deletion"
+              : "Turning an app off here is safe and reversible — you can turn it back on anytime"
         }
         actions={
-          <Button
-            onClick={() => scanMutation.mutate()}
-            disabled={scanMutation.isPending}
-            className="shrink-0 whitespace-nowrap"
-          >
-            <RefreshCw
-              className={cn("h-4 w-4", scanMutation.isPending && "animate-spin")}
-            />
-            {scanMutation.isPending ? "Scanning…" : "Scan Startup Items"}
-          </Button>
+          <>
+            <NerdModeToggle />
+            <Button
+              onClick={() => scanMutation.mutate()}
+              disabled={scanMutation.isPending}
+              className="shrink-0 whitespace-nowrap"
+            >
+              <RefreshCw
+                className={cn("h-4 w-4", scanMutation.isPending && "animate-spin")}
+              />
+              {scanMutation.isPending ? "Scanning…" : "Scan Startup Items"}
+            </Button>
+          </>
         }
       />
 
@@ -454,7 +511,7 @@ export function Startup() {
           <div className="frost-panel min-w-0 rounded-xl p-4 shadow-color-primary">
             <div className="flex items-center justify-between gap-2">
               <p className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Total Entries
+                {nerdMode ? "Total Entries" : "Sign-In Apps"}
               </p>
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
                 <Layers className="h-3.5 w-3.5" />
@@ -466,7 +523,7 @@ export function Startup() {
           <div className="frost-panel min-w-0 rounded-xl p-4 shadow-color-primary">
             <div className="flex items-center justify-between gap-2">
               <p className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Enabled at Logon
+                {nerdMode ? "Enabled at Logon" : "Starts Automatically"}
               </p>
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
                 <Power className="h-3.5 w-3.5" />
@@ -478,7 +535,7 @@ export function Startup() {
           <div className="frost-panel min-w-0 rounded-xl p-4 shadow-color-primary">
             <div className="flex items-center justify-between gap-2">
               <p className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                High Impact
+                {nerdMode ? "High Impact" : "Slows Sign-In"}
               </p>
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
                 <Gauge className="h-3.5 w-3.5" />
@@ -491,8 +548,10 @@ export function Startup() {
         {/* Coverage Banner */}
         <div className="frost-panel space-y-2.5 rounded-xl p-4 text-xs text-muted-foreground">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-foreground">Monitored Sources:</span>
-            {COVERAGE_SOURCES.map((source) => (
+            <span className="font-medium text-foreground">
+              {nerdMode ? "Monitored Sources:" : "Where Sentinel Looks:"}
+            </span>
+            {coverageSources.map((source) => (
               <span
                 key={source}
                 className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary shadow-color-primary"
@@ -501,11 +560,18 @@ export function Startup() {
               </span>
             ))}
           </div>
-          <p className="font-normal">
-            Disabled registry entries are reversibly parked under{" "}
-            <CodeMark>HKCU\SOFTWARE\Sentinel\DisabledStartupItems</CodeMark>; startup folder
-            shortcuts are renamed with a <CodeMark>.sentinel_disabled</CodeMark> suffix.
-          </p>
+          {nerdMode ? (
+            <p className="font-normal">
+              Disabled registry entries are reversibly parked under{" "}
+              <CodeMark>HKCU\SOFTWARE\Sentinel\DisabledStartupItems</CodeMark>; startup folder
+              shortcuts are renamed with a <CodeMark>.sentinel_disabled</CodeMark> suffix.
+            </p>
+          ) : (
+            <p className="font-normal">
+              Turning off an app here is completely safe and reversible — you can turn it back on
+              anytime without uninstalling it.
+            </p>
+          )}
         </div>
 
         {/* Filters & Search */}
@@ -529,7 +595,7 @@ export function Startup() {
                       : "border-border/40 bg-background/60 text-muted-foreground hover:bg-primary/10 hover:text-primary"
                   )}
                 >
-                  <span>{LOCATION_FILTER_LABELS[loc]}</span>
+                  <span>{locationFilterLabels[loc]}</span>
                   <span className="opacity-80 num-hero">({locationCounts[loc]})</span>
                 </button>
               ))}
@@ -613,7 +679,7 @@ export function Startup() {
 
         <div className="space-y-2.5">
           {filtered.map((item) => (
-            <StartupRow key={item.id} item={item} />
+            <StartupRow key={item.id} item={item} nerdMode={nerdMode} />
           ))}
         </div>
       </FadeGroup>

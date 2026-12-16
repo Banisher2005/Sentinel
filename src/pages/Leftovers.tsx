@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CodeMark, FadeGroup, ScrollGlassHeader } from "@/components/ui/code-mark";
+import { NerdModeToggle } from "@/components/ui/nerd-toggle";
+import { useNerdMode } from "@/lib/nerd-mode";
 import { commands } from "@/lib/tauri";
 import { cn, formatBytes, formatBytesOrDash } from "@/lib/utils";
 import type { DeleteLeftoversReport, LeftoverItem } from "@/types/system";
@@ -26,13 +28,22 @@ import type { DeleteLeftoversReport, LeftoverItem } from "@/types/system";
 type CategoryFilter = "all" | "files" | "registry" | "service" | "scheduled_task";
 type SeverityFilter = "all" | LeftoverItem["severity"];
 
-const COVERAGE_ITEMS = [
+const COVERAGE_ITEMS_NERD = [
   "Files & Folders",
   "Temp Caches",
   "Broken Shortcuts",
   "Registry Keys",
   "Orphaned Services",
   "Scheduled Tasks",
+] as const;
+
+const COVERAGE_ITEMS_SIMPLE = [
+  "Unused App Folders",
+  "Temp Caches",
+  "Broken Shortcuts",
+  "Old Settings Entries",
+  "Missing Background Programs",
+  "Broken Scheduled Tasks",
 ] as const;
 
 const CATEGORY_OPTIONS: readonly CategoryFilter[] = [
@@ -43,12 +54,20 @@ const CATEGORY_OPTIONS: readonly CategoryFilter[] = [
   "scheduled_task",
 ];
 
-const CATEGORY_LABELS: Record<string, string> = {
+const CATEGORY_LABELS_NERD: Record<string, string> = {
   all: "All Categories",
   files: "Files & Folders",
   registry: "Registry",
   service: "Service",
-  scheduled_task: "Scheduled Tasks",
+  scheduled_task: "Scheduled Task",
+};
+
+const CATEGORY_LABELS_SIMPLE: Record<string, string> = {
+  all: "All Categories",
+  files: "Unused Files & Folders",
+  registry: "Old Settings",
+  service: "Missing Background App",
+  scheduled_task: "Broken Timed Task",
 };
 
 const SEVERITY_OPTIONS: readonly SeverityFilter[] = [
@@ -58,11 +77,18 @@ const SEVERITY_OPTIONS: readonly SeverityFilter[] = [
   "safe",
 ];
 
-const SEVERITY_LABELS: Record<SeverityFilter, string> = {
+const SEVERITY_LABELS_NERD: Record<SeverityFilter, string> = {
   all: "All Severities",
   critical: "Critical",
   warning: "Warning",
   safe: "Safe",
+};
+
+const SEVERITY_LABELS_SIMPLE: Record<SeverityFilter, string> = {
+  all: "All Severities",
+  critical: "Important",
+  warning: "Check first",
+  safe: "Safe to remove",
 };
 
 const SEVERITY_STYLES: Record<LeftoverItem["severity"], string> = {
@@ -90,7 +116,28 @@ export function stripRegistryPathMetadata(rawPath: string): string {
   return rawPath.replace(/\s+(?:\(image:|\[value:)[\s\S]*$/i, "").trim();
 }
 
+function isRegistryLikePath(rawPath: string): boolean {
+  return /^(?:HKLM|HKCU|HKCR|HKU|HKCC|HKEY_)/i.test(rawPath.trim());
+}
+
+function formatSimpleLeftoverLabel(item: LeftoverItem): string {
+  if (!isRegistryLikePath(item.path)) {
+    return item.path;
+  }
+  const clean = stripRegistryPathMetadata(item.path);
+  const parts = clean.split("\\").filter(Boolean);
+  if (parts.length >= 2 && item.category === "registry") {
+    return `${parts[parts.length - 2]} › ${parts[parts.length - 1]}`;
+  }
+  return parts[parts.length - 1] ?? clean;
+}
+
 export function Leftovers() {
+  const { nerdMode } = useNerdMode();
+  const coverageItems = nerdMode ? COVERAGE_ITEMS_NERD : COVERAGE_ITEMS_SIMPLE;
+  const categoryLabels = nerdMode ? CATEGORY_LABELS_NERD : CATEGORY_LABELS_SIMPLE;
+  const severityLabels = nerdMode ? SEVERITY_LABELS_NERD : SEVERITY_LABELS_SIMPLE;
+
   const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
   const appParam = searchParams.get("app") ?? "";
@@ -363,23 +410,34 @@ export function Leftovers() {
       <ScrollGlassHeader
         title="Leftovers"
         tag={activeTargetApp ? `Target: ${activeTargetApp}` : undefined}
-        description="Detect orphaned files, dangling registry keys, dead services, and stale scheduled tasks."
+        description={
+          nerdMode
+            ? "Detect orphaned files, dangling registry keys, dead services, and stale scheduled tasks."
+            : "Clean up unused files, old settings, and broken shortcuts left behind by removed apps."
+        }
         urgentCopy={
           items.length > 0
-            ? `Purge orphans now — ${items.length} orphaned item(s) · ${formatBytes(totalReclaimable)} reclaimable`
-            : "Purge orphans now — run a full sweep or target an uninstalled app"
+            ? nerdMode
+              ? `Purge orphans now — ${items.length} orphaned item(s) · ${formatBytes(totalReclaimable)} reclaimable`
+              : `Ready to clean — ${items.length} leftover item(s) · ${formatBytes(totalReclaimable)} can be freed`
+            : nerdMode
+              ? "Purge orphans now — run a full sweep or target an uninstalled app"
+              : "Run a scan or enter an app name below to check for leftover clutter"
         }
         actions={
-          <Button
-            onClick={() => scanMutation.mutate()}
-            disabled={isScanning || deleteMutation.isPending}
-            className="shrink-0 whitespace-nowrap"
-          >
-            <RefreshCw
-              className={cn("h-4 w-4", scanMutation.isPending && "animate-spin")}
-            />
-            {scanMutation.isPending ? "Scanning…" : "Scan All Leftovers"}
-          </Button>
+          <>
+            <NerdModeToggle />
+            <Button
+              onClick={() => scanMutation.mutate()}
+              disabled={isScanning || deleteMutation.isPending}
+              className="shrink-0 whitespace-nowrap"
+            >
+              <RefreshCw
+                className={cn("h-4 w-4", scanMutation.isPending && "animate-spin")}
+              />
+              {scanMutation.isPending ? "Scanning…" : "Scan All Leftovers"}
+            </Button>
+          </>
         }
       />
 
@@ -389,7 +447,7 @@ export function Leftovers() {
           <div className="frost-panel min-w-0 rounded-xl p-4 shadow-color-primary">
             <div className="flex items-center justify-between gap-2">
               <p className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Orphaned Items
+                {nerdMode ? "Orphaned Items" : "Leftover Items"}
               </p>
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
                 <Layers className="h-3.5 w-3.5" />
@@ -401,7 +459,7 @@ export function Leftovers() {
           <div className="frost-panel min-w-0 rounded-xl p-4 shadow-color-primary">
             <div className="flex items-center justify-between gap-2">
               <p className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Reclaimable Space
+                {nerdMode ? "Reclaimable Space" : "Space You Can Free"}
               </p>
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
                 <HardDrive className="h-3.5 w-3.5" />
@@ -415,7 +473,7 @@ export function Leftovers() {
           <div className="frost-panel min-w-0 rounded-xl p-4 shadow-color-primary">
             <div className="flex items-center justify-between gap-2">
               <p className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Safe to Purge
+                {nerdMode ? "Safe to Purge" : "Safe to Remove"}
               </p>
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
                 <ShieldCheck className="h-3.5 w-3.5" />
@@ -426,16 +484,25 @@ export function Leftovers() {
         </div>
 
         {/* Active Sweep Coverage */}
-        <div className="frost-panel flex flex-wrap items-center gap-2 rounded-xl px-4 py-3 text-xs">
-          <span className="font-medium text-foreground">Active Sweep Coverage:</span>
-          {COVERAGE_ITEMS.map((label) => (
-            <span
-              key={label}
-              className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary shadow-color-primary"
-            >
-              {label}
+        <div className="frost-panel space-y-2 rounded-xl px-4 py-3 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium text-foreground">
+              {nerdMode ? "Active Sweep Coverage:" : "What Sentinel Checks:"}
             </span>
-          ))}
+            {coverageItems.map((label) => (
+              <span
+                key={label}
+                className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary shadow-color-primary"
+              >
+                {label}
+              </span>
+            ))}
+          </div>
+          {!nerdMode && (
+            <p className="text-muted-foreground">
+              Your active and downloaded apps are protected automatically — only unused leftovers from removed programs are shown.
+            </p>
+          )}
         </div>
 
         {/* Targeted App Sweep Bar */}
@@ -495,7 +562,7 @@ export function Leftovers() {
                       : "border-border/40 bg-background/60 text-muted-foreground hover:bg-primary/10 hover:text-primary"
                   )}
                 >
-                  <span>{CATEGORY_LABELS[cat]}</span>
+                  <span>{categoryLabels[cat]}</span>
                   <span className="opacity-80 num-hero">({categoryCounts[cat]})</span>
                 </button>
               ))}
@@ -508,7 +575,7 @@ export function Leftovers() {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 aria-label="Search leftovers"
-                placeholder="Search path, detail, or category…"
+                placeholder={nerdMode ? "Search path, detail, or category…" : "Search name or description…"}
                 className="w-full rounded-lg border border-input bg-background/80 py-1.5 pl-8 pr-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
             </div>
@@ -533,7 +600,7 @@ export function Leftovers() {
                       : "border-border/40 bg-background/60 text-muted-foreground hover:bg-primary/10 hover:text-primary"
                   )}
                 >
-                  <span>{SEVERITY_LABELS[sev]}</span>
+                  <span>{severityLabels[sev]}</span>
                   <span className="opacity-80 num-hero">({severityCounts[sev]})</span>
                 </button>
               ))}
@@ -573,7 +640,7 @@ export function Leftovers() {
                   onChange={(e) => setUseRecycleBin(e.target.checked)}
                   className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
-                <span>Recycle Bin</span>
+                <span>{nerdMode ? "Recycle Bin" : "Move to Recycle Bin"}</span>
               </label>
 
               <label className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-border/40 bg-background/60 px-2.5 py-1.5 text-xs font-medium text-foreground">
@@ -586,7 +653,7 @@ export function Leftovers() {
                   }}
                   className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
-                <span>Dry-Run</span>
+                <span>{nerdMode ? "Dry-Run" : "Preview First"}</span>
               </label>
 
               <Button
@@ -604,7 +671,7 @@ export function Leftovers() {
                   {deleteMutation.isPending
                     ? "Processing…"
                     : dryRun
-                      ? `Delete Selected (${selected.size}) · Dry-Run`
+                      ? `Delete Selected (${selected.size}) · ${nerdMode ? "Dry-Run" : "Preview First"}`
                       : `Delete Selected (${selected.size})`}
                 </span>
               </Button>
@@ -624,7 +691,7 @@ export function Leftovers() {
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0 space-y-1">
                   <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-destructive/40 bg-destructive/10 px-2.5 py-0.5 text-xs font-semibold text-destructive shadow-color-destructive">
-                    Purge orphans now
+                    {nerdMode ? "Purge orphans now" : "Confirm cleanup"}
                   </span>
                   <h2 id="leftovers-confirm-title" className="text-sm font-semibold text-foreground">
                     Confirm deletion of {selected.size} leftover item(s) ({formatBytes(selectedReclaimable)})
@@ -645,13 +712,20 @@ export function Leftovers() {
                   {useRecycleBin
                     ? "Files and folders will be moved to the Windows Recycle Bin."
                     : "Recycle Bin is disabled — files and folders will be permanently deleted."}{" "}
-                  Registry and service entries are automatically backed up to{" "}
-                  <CodeMark>.reg</CodeMark> files before removal.
+                  {nerdMode ? (
+                    <>
+                      Registry and service entries are automatically backed up to{" "}
+                      <CodeMark>.reg</CodeMark> files before removal.
+                    </>
+                  ) : (
+                    "Old app settings are automatically backed up before removal."
+                  )}
                 </p>
                 {hasRiskySelected && (
                   <p className="rounded-lg border border-warning/40 bg-warning/10 p-2.5 font-medium text-warning shadow-color-warning">
-                    Warning: your selection includes Warning or Critical entries. Verify paths
-                    before proceeding.
+                    {nerdMode
+                      ? "Warning: your selection includes Warning or Critical entries. Verify paths before proceeding."
+                      : "Heads up: your selection includes items marked Check first or Important. Double-check before removing."}
                   </p>
                 )}
               </div>
@@ -712,10 +786,14 @@ export function Leftovers() {
                 />
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-semibold text-foreground">
-                    {deleteReport.dry_run ? "Dry-Run Preview" : "Deletion Report"}
+                    {deleteReport.dry_run
+                      ? nerdMode
+                        ? "Dry-Run Preview"
+                        : "Preview First Report"
+                      : "Deletion Report"}
                   </span>
                   <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide text-primary shadow-color-primary">
-                    {deleteReport.dry_run ? "Dry-Run" : "Executed"}
+                    {deleteReport.dry_run ? (nerdMode ? "Dry-Run" : "Preview") : "Executed"}
                   </span>
                 </div>
               </div>
@@ -854,7 +932,7 @@ export function Leftovers() {
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide text-primary shadow-color-primary">
-                        {CATEGORY_LABELS[item.category] ?? item.category}
+                        {categoryLabels[item.category] ?? item.category}
                       </span>
                       <span
                         className={cn(
@@ -862,7 +940,7 @@ export function Leftovers() {
                           SEVERITY_STYLES[item.severity]
                         )}
                       >
-                        {item.severity}
+                        {severityLabels[item.severity]}
                       </span>
                       <span className="shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground num-hero">
                         {formatBytesOrDash(item.size_bytes)}
@@ -870,9 +948,20 @@ export function Leftovers() {
                     </div>
 
                     <div className="min-w-0">
-                      <CodeMark className={cn(isDeletedInReport && "strike-highlight")}>
-                        {item.path}
-                      </CodeMark>
+                      {nerdMode || !isRegistryLikePath(item.path) ? (
+                        <CodeMark className={cn(isDeletedInReport && "strike-highlight")}>
+                          {item.path}
+                        </CodeMark>
+                      ) : (
+                        <span
+                          className={cn(
+                            "text-sm font-medium text-foreground",
+                            isDeletedInReport && "strike-highlight"
+                          )}
+                        >
+                          {formatSimpleLeftoverLabel(item)}
+                        </span>
+                      )}
                     </div>
 
                     {item.detail && (
@@ -886,7 +975,7 @@ export function Leftovers() {
                     <Button variant="outline" size="sm" asChild>
                       <Link to={`/explorer?path=${encodeURIComponent(item.path)}`}>
                         <FolderOpen className="h-3.5 w-3.5" />
-                        <span>Jump to Path</span>
+                        <span>{nerdMode ? "Jump to Path" : "Open Folder"}</span>
                       </Link>
                     </Button>
                   )}
@@ -897,7 +986,7 @@ export function Leftovers() {
                         to={`/registry?path=${encodeURIComponent(cleanRegPath)}&tab=editor`}
                       >
                         <BookMarked className="h-3.5 w-3.5" />
-                        <span>Inspect in Registry</span>
+                        <span>{nerdMode ? "Inspect in Registry" : "View Setting"}</span>
                       </Link>
                     </Button>
                   )}

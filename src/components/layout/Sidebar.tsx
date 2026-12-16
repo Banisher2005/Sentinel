@@ -13,10 +13,13 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
+import { NerdModeToggle } from "@/components/ui/nerd-toggle";
+import { useNerdMode } from "@/lib/nerd-mode";
 import { cn } from "@/lib/utils";
 
 interface NavItem {
   label: string;
+  simpleLabel?: string;
   path: string;
   icon: LucideIcon;
   hint?: string;
@@ -43,9 +46,9 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: "System & Integrity",
     items: [
-      { label: "Registry", path: "/registry", icon: BookMarked },
-      { label: "Startup", path: "/startup", icon: Rocket },
-      { label: "Safety & Logs", path: "/safety", icon: ShieldCheck },
+      { label: "Registry", simpleLabel: "Settings Repair", path: "/registry", icon: BookMarked },
+      { label: "Startup", simpleLabel: "Sign-In Apps", path: "/startup", icon: Rocket },
+      { label: "Safety & Logs", simpleLabel: "Backups & Safety", path: "/safety", icon: ShieldCheck },
     ],
   },
 ];
@@ -62,6 +65,7 @@ function getInitialDarkMode(): boolean {
 
 export function Sidebar() {
   const [isDark, setIsDark] = useState<boolean>(getInitialDarkMode);
+  const { nerdMode } = useNerdMode();
 
   useEffect(() => {
     const root = document.documentElement;
@@ -111,7 +115,9 @@ export function Sidebar() {
                     }
                   >
                     <item.icon className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
+                    <span className="truncate">
+                      {nerdMode ? item.label : (item.simpleLabel ?? item.label)}
+                    </span>
                   </NavLink>
                 </li>
               ))}
@@ -121,6 +127,7 @@ export function Sidebar() {
       </nav>
 
       <div className="mt-auto space-y-2 px-3 pt-3">
+        <NerdModeToggle className="w-full justify-between px-2.5 py-2" />
         <NavLink
           to="/safety"
           className={cn(

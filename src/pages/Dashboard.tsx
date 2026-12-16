@@ -483,7 +483,7 @@ export function Dashboard() {
                   <div className="min-w-0 space-y-1">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                       <span className="text-sm font-semibold text-foreground">
-                        Frost Atlas Telemetry
+                        System Guard Summary
                       </span>
                       <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary shadow-color-primary">
                         Unified Guard

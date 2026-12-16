@@ -4,6 +4,7 @@ pub mod error;
 pub mod logging;
 pub mod safety;
 
+use tauri::Manager;
 use tracing_appender::non_blocking::WorkerGuard;
 
 /// Holds resources that must live for the entire process lifetime.
@@ -25,6 +26,17 @@ pub fn run() {
         .manage(db_pool)
         .manage(AppLifetime {
             _log_guard: log_guard,
+        })
+        .setup(|app| {
+            #[cfg(windows)]
+            if let Some(window) = app.get_webview_window("main") {
+                if let Err(err) = window_vibrancy::apply_acrylic(&window, Some((10, 16, 28, 175)))
+                {
+                    tracing::debug!(error = %err, "apply_acrylic unavailable, falling back to mica");
+                    let _ = window_vibrancy::apply_mica(&window, Some(true));
+                }
+            }
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             // System & Dashboard

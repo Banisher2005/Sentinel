@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SafetyLogs } from "@/pages/SafetyLogs";
+import { setNerdMode } from "@/lib/nerd-mode";
 import { commands } from "@/lib/tauri";
 import type {
   ActionLogEntry,
@@ -108,45 +109,73 @@ const SAMPLE_LOGS: ActionLogEntry[] = [
 describe("SafetyLogs", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setNerdMode(false);
     mockGetSafetySettings.mockResolvedValue(DEFAULT_SETTINGS);
     mockGetRestorePoints.mockResolvedValue(SAMPLE_RESTORE_POINTS);
     mockListRegistryBackups.mockResolvedValue(SAMPLE_BACKUPS);
     mockGetActionLogs.mockResolvedValue(SAMPLE_LOGS);
   });
 
-  it("renders safety guardrails, restore points, .reg backup vault, and audit trail", async () => {
+  it("renders plain-English defaults and reveals technical labels and paths when For Nerds is toggled ON", async () => {
     const { container } = renderSafetyLogs();
 
-    // Guardrail switches
+    // Plain-English header and section titles by default
+    expect(await screen.findByText("Backups & Safety")).toBeInTheDocument();
+    expect(screen.getByText("Safety Rules")).toBeInTheDocument();
+    expect(screen.getByText("Windows Restore Points")).toBeInTheDocument();
+    expect(screen.getByText("Saved Settings Backups")).toBeInTheDocument();
+    expect(screen.getByText("Recent Activity")).toBeInTheDocument();
+
+    // Plain-English guardrail switches
     const recycleSwitch = await screen.findByRole("switch", {
-      name: "Use Windows Recycle Bin by default",
+      name: "Send deleted files to Recycle Bin",
     });
     const backupSwitch = screen.getByRole("switch", {
-      name: "Auto-backup registry keys (.reg) before edit/delete",
+      name: "Back up Windows settings before changes",
     });
-    const dryRunSwitch = screen.getByRole("switch", {
-      name: "Dry-Run simulation mode",
+    const previewSwitch = screen.getByRole("switch", {
+      name: "Preview changes before deleting (no real changes)",
     });
 
     expect(recycleSwitch).toHaveAttribute("aria-checked", "true");
     expect(backupSwitch).toHaveAttribute("aria-checked", "true");
-    expect(dryRunSwitch).toHaveAttribute("aria-checked", "false");
+    expect(previewSwitch).toHaveAttribute("aria-checked", "false");
 
-    // Restore point list
+    // Restore point list & backup reason & activity details shown in Simple Mode
     expect(await screen.findByText("#142")).toBeInTheDocument();
-    expect(screen.getByText("MODIFY_SETTINGS")).toBeInTheDocument();
-
-    // Backup vault
+    expect(screen.queryByText("MODIFY_SETTINGS")).not.toBeInTheDocument();
     expect(await screen.findByText("Orphaned uninstall key")).toBeInTheDocument();
     expect(
-      screen.getByText("C:\\Users\\tanu\\AppData\\Roaming\\Sentinel\\backups\\oldapp_20260315.reg")
-    ).toBeInTheDocument();
-
-    // Audit trail
+      screen.queryByText("C:\\Users\\tanu\\AppData\\Roaming\\Sentinel\\backups\\oldapp_20260315.reg")
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "View Setting" })).toBeInTheDocument();
     expect(await screen.findByText("Exported .reg snapshot")).toBeInTheDocument();
     expect(screen.getByText("Access is denied")).toBeInTheDocument();
     expect(screen.getAllByText("OK")).toHaveLength(2);
     expect(screen.getByText("Failed")).toBeInTheDocument();
+
+    // Toggle "For Nerds" ON -> technical header, sections, switches, and CodeMark paths appear
+    const nerdSwitch = screen.getByRole("switch", { name: /For Nerds/i });
+    expect(nerdSwitch).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(nerdSwitch);
+    expect(nerdSwitch).toHaveAttribute("aria-checked", "true");
+
+    expect(screen.getByText("Safety & Logs")).toBeInTheDocument();
+    expect(screen.getByText("Safety Guardrails")).toBeInTheDocument();
+    expect(screen.getByText("System Restore Points")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: ".reg Backup Vault" })).toBeInTheDocument();
+    expect(screen.getByText("Audit Trail")).toBeInTheDocument();
+
+    expect(
+      screen.getByRole("switch", { name: "Use Windows Recycle Bin by default" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("switch", { name: "Auto-backup registry keys (.reg) before edit/delete" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Dry-Run simulation mode" })).toBeInTheDocument();
+
+    expect(screen.getByText("MODIFY_SETTINGS")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Inspect Key" })).toBeInTheDocument();
 
     // CodeMark elements for registry keys, backup paths, and audit targets
     const codeMarks = Array.from(container.querySelectorAll("code.code-mark")).map(
@@ -159,16 +188,24 @@ describe("SafetyLogs", () => {
     expect(codeMarks).toContain("C:\\ProgramData\\OldApp\\cache.bin");
   });
 
-  it("enforces Frost Atlas responsive layout, hero zero KPIs, and single-line controls", async () => {
+  it("enforces Frost Atlas responsive layout, hero zero KPIs, and single-line controls in both modes", async () => {
     mockGetRestorePoints.mockResolvedValue([]);
     mockListRegistryBackups.mockResolvedValue([]);
     mockGetActionLogs.mockResolvedValue([]);
 
     const { container } = renderSafetyLogs();
 
-    await screen.findByText("Safety & Audit Logs");
+    await screen.findByText("Backups & Safety");
 
-    // ScrollGlassHeader urgent copy & cobalt tag pill
+    // ScrollGlassHeader urgent copy & cobalt tag pill (Simple Mode)
+    expect(screen.getByText("Protected")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Protect your PC first — Create a restore point/i)
+    ).toBeInTheDocument();
+
+    // Toggle For Nerds ON and verify technical header copy & tag
+    fireEvent.click(screen.getByRole("switch", { name: /For Nerds/i }));
+    expect(screen.getByText("Safety & Logs")).toBeInTheDocument();
     expect(screen.getByText("Guarded")).toBeInTheDocument();
     expect(
       screen.getByText(/Protect system first — Create a restore point/i)
@@ -197,7 +234,7 @@ describe("SafetyLogs", () => {
     );
   });
 
-  it("toggles safety guardrails via updateSafetySettings and surfaces dry-run banner", async () => {
+  it("toggles safety guardrails via updateSafetySettings and surfaces preview/dry-run banner", async () => {
     mockUpdateSafetySettings.mockResolvedValue({
       ...DEFAULT_SETTINGS,
       dry_run_mode: true,
@@ -205,10 +242,10 @@ describe("SafetyLogs", () => {
 
     renderSafetyLogs();
 
-    const dryRunSwitch = await screen.findByRole("switch", {
-      name: "Dry-Run simulation mode",
+    const previewSwitch = await screen.findByRole("switch", {
+      name: "Preview changes before deleting (no real changes)",
     });
-    fireEvent.click(dryRunSwitch);
+    fireEvent.click(previewSwitch);
 
     await waitFor(() => {
       expect(mockUpdateSafetySettings).toHaveBeenCalledWith({
@@ -218,8 +255,16 @@ describe("SafetyLogs", () => {
       });
     });
 
-    expect(await screen.findByText(/Dry-Run Simulation Mode is active/i)).toBeInTheDocument();
-    expect(dryRunSwitch).toHaveAttribute("aria-checked", "true");
+    expect(await screen.findByText(/Preview Mode is active/i)).toBeInTheDocument();
+    expect(previewSwitch).toHaveAttribute("aria-checked", "true");
+
+    // Toggle For Nerds ON -> banner and switch show Dry-Run wording
+    fireEvent.click(screen.getByRole("switch", { name: /For Nerds/i }));
+    expect(screen.getByText(/Dry-Run Simulation Mode is active/i)).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Dry-Run simulation mode" })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
   });
 
   it("creates a restore point and handles non-confirmed (false) creation gracefully", async () => {
@@ -259,22 +304,22 @@ describe("SafetyLogs", () => {
     renderSafetyLogs();
 
     expect(
-      await screen.findByText(/Unable to enumerate Windows Restore Points/i)
+      await screen.findByText(/Could not load Windows Restore Points/i)
     ).toBeInTheDocument();
     expect(screen.getByText("Access denied: requires elevation")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
     expect(
-      await screen.findByText(/No Windows System Restore points found/i)
+      await screen.findByText(/No Windows restore points found yet/i)
     ).toBeInTheDocument();
   });
 
-  it("navigates to Registry Editor when clicking Inspect Key in Backup Vault", async () => {
+  it("navigates to Registry Editor when clicking View Setting in Saved Settings Backups", async () => {
     renderSafetyLogs();
 
-    const inspectBtn = await screen.findByRole("button", { name: "Inspect Key" });
-    fireEvent.click(inspectBtn);
+    const viewBtn = await screen.findByRole("button", { name: "View Setting" });
+    fireEvent.click(viewBtn);
 
     expect(screen.getByTestId("location")).toHaveTextContent(
       "/registry?path=HKCU%5CSoftware%5COldApp&tab=editor"
@@ -302,7 +347,7 @@ describe("SafetyLogs", () => {
 
     // Empty search results + Clear filters
     fireEvent.change(searchInput, { target: { value: "nonexistent-target-xyz" } });
-    expect(screen.getByText("No audit log entries match the active filters.")).toBeInTheDocument();
+    expect(screen.getByText("No activity entries match the active filters.")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(screen.getByText("Exported .reg snapshot")).toBeInTheDocument();

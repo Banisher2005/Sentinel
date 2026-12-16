@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { InstalledApps } from "@/pages/InstalledApps";
+import { setNerdMode } from "@/lib/nerd-mode";
 import { commands } from "@/lib/tauri";
 import type { AdvancedUninstallReport, InstalledApp } from "@/types/system";
 
@@ -143,6 +144,7 @@ function renderInstalledApps() {
 describe("InstalledApps", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setNerdMode(false);
     mockedCommands.getInstalledApps.mockResolvedValue(SAMPLE_APPS);
     mockedCommands.scanInstalledApps.mockResolvedValue(SAMPLE_APPS);
     mockedCommands.launchApp.mockResolvedValue(undefined);
@@ -150,64 +152,94 @@ describe("InstalledApps", () => {
     mockedCommands.openAppFolder.mockResolvedValue(undefined);
   });
 
-  it("renders discovery summary strip, source badges, sizes, and hides system components initially", async () => {
+  it("renders plain-English defaults and reveals technical labels and registry paths when For Nerds is toggled ON", async () => {
     renderInstalledApps();
 
     expect(await screen.findByText("Mozilla Firefox")).toBeInTheDocument();
 
-    // Summary strip metrics
+    // Plain-English summary strip & source badges by default
     expect(screen.getByText("Total Discovered")).toBeInTheDocument();
     expect(screen.getByText("1.0 GB")).toBeInTheDocument(); // 512 + 16 + 64 + 400 + 32 + 24 = 1048 MB = 1.0 GB
-    expect(screen.getByText("Hidden / System")).toBeInTheDocument();
-    expect(screen.getByText("Store 1 · WinGet 1 · Portable 1")).toBeInTheDocument();
+    expect(screen.getByText("Hidden Windows Parts")).toBeInTheDocument();
+    expect(screen.getByText("Microsoft Store 1 · App Installer 1 · Portable 1")).toBeInTheDocument();
+    expect(screen.getByText("Show hidden Windows parts")).toBeInTheDocument();
 
     // Hidden system component is excluded initially
     expect(screen.queryByText("Microsoft Visual C++ Redistributable")).not.toBeInTheDocument();
 
-    // Visible apps display truncated CodeMark install, executable, and registry paths and sizes
+    // Install & executable paths are displayed, while technical registry_path stays tucked in Simple Mode
     const firefoxPath = screen.getByText("C:\\Program Files\\Mozilla Firefox");
     expect(firefoxPath).toBeInTheDocument();
     expect(firefoxPath).toHaveClass("code-mark");
+    expect(
+      screen.queryByText(
+        "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Mozilla Firefox"
+      )
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("C:\\PortableApps\\Rufus\\rufus.exe")).toHaveClass("code-mark");
+    expect(screen.getByText(/512\.0 MB/)).toBeInTheDocument();
+
+    // Simple Mode action buttons
+    expect(screen.getAllByRole("button", { name: "Open in Sentinel" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "View Setting" }).length).toBeGreaterThan(0);
+
+    // Summary counts use .num-hero
+    expect(screen.getByText("Total Discovered").nextElementSibling).toHaveClass("num-hero");
+    expect(screen.getByText("Hidden Windows Parts").nextElementSibling).toHaveClass("num-hero");
+
+    // Toggle "For Nerds" ON -> technical labels and registry_path appear
+    const nerdSwitch = screen.getByRole("switch", { name: /For Nerds/i });
+    expect(nerdSwitch).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(nerdSwitch);
+    expect(nerdSwitch).toHaveAttribute("aria-checked", "true");
+
+    expect(screen.getByText("Hidden / System")).toBeInTheDocument();
+    expect(screen.getByText("Store 1 · WinGet 1 · Portable 1")).toBeInTheDocument();
+    expect(screen.getByText("Show hidden / system components")).toBeInTheDocument();
     expect(
       screen.getByText(
         "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Mozilla Firefox"
       )
     ).toHaveClass("code-mark");
-    expect(screen.getByText("C:\\PortableApps\\Rufus\\rufus.exe")).toHaveClass("code-mark");
-    expect(screen.getByText(/512\.0 MB/)).toBeInTheDocument();
-
-    // Summary counts use .num-hero
-    expect(screen.getByText("Total Discovered").nextElementSibling).toHaveClass("num-hero");
-    expect(screen.getByText("Hidden / System").nextElementSibling).toHaveClass("num-hero");
+    expect(screen.getAllByRole("button", { name: "Jump to Path" }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: "Jump to Registry" }).length).toBeGreaterThan(0);
   });
 
-  it("filters by source pills with per-source counts and supports search + sort", async () => {
+  it("filters by plain-English and Nerd Mode source pills with per-source counts and supports search + sort", async () => {
     renderInstalledApps();
     await screen.findByText("Mozilla Firefox");
 
     const filterGroup = screen.getByRole("group", { name: "Filter apps by discovery source" });
     expect(within(filterGroup).getByRole("button", { name: /All\s*5/i })).toBeInTheDocument();
+    expect(within(filterGroup).getByRole("button", { name: /Standard Apps\s*1/i })).toBeInTheDocument();
+    expect(within(filterGroup).getByRole("button", { name: /Installer Packages\s*1/i })).toBeInTheDocument();
+    expect(within(filterGroup).getByRole("button", { name: /Microsoft Store\s*1/i })).toBeInTheDocument();
+    expect(within(filterGroup).getByRole("button", { name: /App Installer\s*1/i })).toBeInTheDocument();
+    expect(within(filterGroup).getByRole("button", { name: /Downloaded \/ Portable\s*1/i })).toBeInTheDocument();
+
+    // Click Microsoft Store filter pill
+    fireEvent.click(within(filterGroup).getByRole("button", { name: /Microsoft Store/i }));
+    expect(screen.getByText("Windows Terminal")).toBeInTheDocument();
+    expect(screen.queryByText("Mozilla Firefox")).not.toBeInTheDocument();
+    expect(screen.queryByText("Git")).not.toBeInTheDocument();
+
+    // Click Downloaded / Portable filter pill
+    fireEvent.click(within(filterGroup).getByRole("button", { name: /Downloaded \/ Portable/i }));
+    expect(screen.getByText("Rufus Portable")).toBeInTheDocument();
+    expect(screen.queryByText("Windows Terminal")).not.toBeInTheDocument();
+
+    // Back to All
+    fireEvent.click(within(filterGroup).getByRole("button", { name: /^All\s*\d+/i }));
+    expect(screen.getByText("Mozilla Firefox")).toBeInTheDocument();
+    expect(screen.getByText("Git")).toBeInTheDocument();
+
+    // Toggle For Nerds ON and verify technical source pills
+    fireEvent.click(screen.getByRole("switch", { name: /For Nerds/i }));
     expect(within(filterGroup).getByRole("button", { name: /Registry\s*1/i })).toBeInTheDocument();
     expect(within(filterGroup).getByRole("button", { name: /MSI\s*1/i })).toBeInTheDocument();
     expect(within(filterGroup).getByRole("button", { name: /Store\s*1/i })).toBeInTheDocument();
     expect(within(filterGroup).getByRole("button", { name: /WinGet\s*1/i })).toBeInTheDocument();
     expect(within(filterGroup).getByRole("button", { name: /Portable\s*1/i })).toBeInTheDocument();
-
-    // Click Store filter pill
-    fireEvent.click(within(filterGroup).getByRole("button", { name: /Store/i }));
-    expect(screen.getByText("Windows Terminal")).toBeInTheDocument();
-    expect(screen.queryByText("Mozilla Firefox")).not.toBeInTheDocument();
-    expect(screen.queryByText("Git")).not.toBeInTheDocument();
-
-    // Click Portable filter pill
-    fireEvent.click(within(filterGroup).getByRole("button", { name: /Portable/i }));
-    expect(screen.getByText("Rufus Portable")).toBeInTheDocument();
-    expect(screen.queryByText("Windows Terminal")).not.toBeInTheDocument();
-
-    // Back to All
-    fireEvent.click(within(filterGroup).getByRole("button", { name: /All/i }));
-    expect(screen.getByText("Mozilla Firefox")).toBeInTheDocument();
-    expect(screen.getByText("Git")).toBeInTheDocument();
 
     // Search by install_path
     const searchInput = screen.getByLabelText("Search installed apps");
@@ -234,27 +266,33 @@ describe("InstalledApps", () => {
     ]);
   });
 
-  it("toggles hidden / system components and shows System/Hidden badge", async () => {
+  it("toggles hidden Windows parts and switches between Hidden Part and System/Hidden badges", async () => {
     renderInstalledApps();
     await screen.findByText("Mozilla Firefox");
 
-    const toggle = screen.getByLabelText("Show hidden / system components");
+    const toggle = screen.getByLabelText("Show hidden Windows parts");
     fireEvent.click(toggle);
 
     expect(await screen.findByText("Microsoft Visual C++ Redistributable")).toBeInTheDocument();
-    expect(screen.getByText("System/Hidden")).toBeInTheDocument();
+    expect(screen.getByText("Hidden Part")).toBeInTheDocument();
 
-    // Registry source count updates from 1 to 2 when hidden components are shown
+    // Standard Apps source count updates from 1 to 2 when hidden components are shown
     const filterGroup = screen.getByRole("group", { name: "Filter apps by discovery source" });
+    expect(within(filterGroup).getByRole("button", { name: /Standard Apps\s*2/i })).toBeInTheDocument();
+
+    // Toggle For Nerds ON -> label and badge switch to technical wording
+    fireEvent.click(screen.getByRole("switch", { name: /For Nerds/i }));
+    expect(screen.getByLabelText("Show hidden / system components")).toBeInTheDocument();
+    expect(screen.getByText("System/Hidden")).toBeInTheDocument();
     expect(within(filterGroup).getByRole("button", { name: /Registry\s*2/i })).toBeInTheDocument();
   });
 
-  it("navigates via Jump to Path (install_path & executable_path parent) and Jump to Registry", async () => {
+  it("navigates via Open in Sentinel / Jump to Path and View Setting / Jump to Registry", async () => {
     renderInstalledApps();
     await screen.findByText("Mozilla Firefox");
 
-    // 1. App with install_path -> Jump to Path navigates to /explorer?path=...
-    const jumpButtons = screen.getAllByRole("button", { name: "Jump to Path" });
+    // 1. App with install_path -> Open in Sentinel navigates to /explorer?path=...
+    const jumpButtons = screen.getAllByRole("button", { name: "Open in Sentinel" });
     // Sorted by name initially: 7-Zip MSI, Git, Mozilla Firefox, Rufus Portable, Windows Terminal
     fireEvent.click(jumpButtons[0]); // 7-Zip MSI
     const probe = await screen.findByTestId("location-probe");
@@ -268,26 +306,28 @@ describe("InstalledApps", () => {
     await screen.findByText("Rufus Portable");
 
     // Reveal system component (which has install_path: null and executable_path: null)
-    fireEvent.click(screen.getByLabelText("Show hidden / system components"));
+    fireEvent.click(screen.getByLabelText("Show hidden Windows parts"));
     await screen.findByText("Microsoft Visual C++ Redistributable");
 
-    // Verify disabled Jump to Path on app with neither install_path nor executable_path
+    // Verify disabled Open in Sentinel on app with neither install_path nor executable_path
     const vcText = screen.getByText("Microsoft Visual C++ Redistributable");
     const vcCard = vcText.closest("div.rounded-xl");
     expect(vcCard).not.toBeNull();
     expect(
-      within(vcCard as HTMLElement).getByRole("button", { name: "Jump to Path" })
+      within(vcCard as HTMLElement).getByRole("button", { name: "Open in Sentinel" })
     ).toBeDisabled();
 
     // Verify Rufus Portable (install_path: null, executable_path: C:\PortableApps\Rufus\rufus.exe) jumps to parent dir
     const rufusText = screen.getByText("Rufus Portable");
     const rufusCard = rufusText.closest("div.rounded-xl");
     expect(rufusCard).not.toBeNull();
-    const rufusJump = within(rufusCard as HTMLElement).getByRole("button", { name: "Jump to Path" });
+    const rufusJump = within(rufusCard as HTMLElement).getByRole("button", {
+      name: "Open in Sentinel",
+    });
     expect(rufusJump).toBeEnabled();
-    // Portable app should not have Jump to Registry
+    // Portable app should not have View Setting
     expect(
-      within(rufusCard as HTMLElement).queryByRole("button", { name: "Jump to Registry" })
+      within(rufusCard as HTMLElement).queryByRole("button", { name: "View Setting" })
     ).not.toBeInTheDocument();
 
     fireEvent.click(rufusJump);
@@ -297,14 +337,17 @@ describe("InstalledApps", () => {
     );
   });
 
-  it("navigates via Jump to Registry for registry and msi apps only", async () => {
+  it("navigates via View Setting / Jump to Registry for registry and msi apps only", async () => {
     renderInstalledApps();
     await screen.findByText("Mozilla Firefox");
 
     const terminalCard = screen.getByText("Windows Terminal").closest("div.rounded-xl") as HTMLElement;
     expect(
-      within(terminalCard).queryByRole("button", { name: "Jump to Registry" })
+      within(terminalCard).queryByRole("button", { name: "View Setting" })
     ).not.toBeInTheDocument();
+
+    // Toggle For Nerds ON to verify Jump to Registry button works identically
+    fireEvent.click(screen.getByRole("switch", { name: /For Nerds/i }));
 
     const firefoxCard = screen.getByText("Mozilla Firefox").closest("div.rounded-xl") as HTMLElement;
     const regBtn = within(firefoxCard).getByRole("button", { name: "Jump to Registry" });

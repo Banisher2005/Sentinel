@@ -163,6 +163,7 @@ const GENERIC_APP_STOP_WORDS: &[&str] = &[
     "foundation",
     "installer",
     "setup",
+    "install",
     "updater",
     "update",
     "edition",
@@ -199,6 +200,70 @@ const GENERIC_APP_STOP_WORDS: &[&str] = &[
     "home",
     "64bit",
     "32bit",
+    "game",
+    "games",
+    "launcher",
+    "player",
+    "viewer",
+    "editor",
+    "studio",
+    "studios",
+    "labs",
+    "media",
+    "cloud",
+    "code",
+    "note",
+    "notes",
+    "line",
+    "mail",
+    "work",
+    "play",
+    "view",
+    "sync",
+    "link",
+    "pack",
+    "lite",
+    "mini",
+    "open",
+    "auto",
+    "fast",
+    "easy",
+    "smart",
+    "dark",
+    "blue",
+    "test",
+    "demo",
+    "online",
+];
+
+const IGNORED_PATH_SEGMENTS: &[&str] = &[
+    "users",
+    "public",
+    "program files",
+    "program files (x86)",
+    "programdata",
+    "appdata",
+    "local",
+    "roaming",
+    "locallow",
+    "downloads",
+    "desktop",
+    "documents",
+    "programs",
+    "portable",
+    "windows",
+    "system32",
+    "syswow64",
+    "bin",
+    "bin64",
+    "x64",
+    "x86",
+    "win64",
+    "win32",
+    "release",
+    "app",
+    "live",
+    "client",
 ];
 
 fn normalize(name: &str) -> String {
@@ -210,6 +275,156 @@ fn alnum_lower(s: &str) -> String {
         .filter(|c| c.is_alphanumeric())
         .flat_map(char::to_lowercase)
         .collect()
+}
+
+/// Splits strings on non-alphanumeric delimiters and CamelCase boundaries
+/// (e.g., `"RiotGames"` -> `["riot", "games"]`, `"Riot Client"` -> `["riot", "client"]`).
+fn split_brand_words(phrase: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut cur = String::new();
+    let mut prev_lower = false;
+
+    for ch in phrase.chars() {
+        if !ch.is_alphanumeric() {
+            if !cur.is_empty() {
+                words.push(cur.to_ascii_lowercase());
+                cur.clear();
+            }
+            prev_lower = false;
+            continue;
+        }
+        if prev_lower && ch.is_uppercase() && !cur.is_empty() {
+            words.push(cur.to_ascii_lowercase());
+            cur.clear();
+        }
+        prev_lower = ch.is_lowercase();
+        cur.push(ch);
+    }
+    if !cur.is_empty() {
+        words.push(cur.to_ascii_lowercase());
+    }
+    words
+}
+
+/// Cross-referenced index of installed, downloaded, shortcut-backed, and
+/// running software so active apps (e.g. Riot Client -> Riot Games folders)
+/// are never misclassified as uninstalled leftovers.
+#[derive(Default)]
+struct KnownSoftwareIndex {
+    names: HashSet<String>,
+    brand_tokens: HashSet<String>,
+    active_paths: Vec<String>,
+}
+
+impl KnownSoftwareIndex {
+    fn add_label(&mut self, raw: &str) {
+        let norm = normalize(raw);
+        if norm.is_empty() {
+            return;
+        }
+        self.names.insert(norm);
+
+        for word in split_brand_words(raw) {
+            if word.len() >= 4
+                && !GENERIC_APP_STOP_WORDS.contains(&word.as_str())
+                && !word.chars().all(|c| c.is_ascii_digit())
+            {
+                self.brand_tokens.insert(word);
+            }
+        }
+    }
+
+    fn add_path(&mut self, raw_path: &str) {
+        let cleaned = expand_env_vars(raw_path.trim().trim_matches('"').trim())
+            .replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_string();
+        if cleaned.is_empty() {
+            return;
+        }
+        let lower = cleaned.to_lowercase();
+        if !self.active_paths.contains(&lower) {
+            self.active_paths.push(lower);
+        }
+
+        let p = Path::new(&cleaned);
+        let dir_for_segments = if p.extension().is_some() {
+            p.parent().unwrap_or(p)
+        } else {
+            p
+        };
+        for comp in dir_for_segments.components() {
+            if let std::path::Component::Normal(seg) = comp {
+                if let Some(s) = seg.to_str() {
+                    let s_norm = normalize(s);
+                    if s_norm.len() >= 3
+                        && !IGNORED_PATH_SEGMENTS.contains(&s_norm.as_str())
+                        && !SAFE_FOLDER_NAMES.contains(&s_norm.as_str())
+                    {
+                        self.add_label(s);
+                    }
+                }
+            }
+        }
+    }
+
+    fn add_app(
+        &mut self,
+        name: &str,
+        publisher: Option<&str>,
+        install_path: Option<&str>,
+        executable_path: Option<&str>,
+    ) {
+        self.add_label(name);
+        if let Some(p) = publisher {
+            self.add_label(p);
+        }
+        if let Some(inst) = install_path {
+            self.add_path(inst);
+        }
+        if let Some(exe) = executable_path {
+            self.add_path(exe);
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.names.is_empty() && self.active_paths.is_empty()
+    }
+
+    fn matches_name(&self, candidate_name: &str) -> bool {
+        if matches_known_name(candidate_name, &self.names) {
+            return true;
+        }
+        split_brand_words(candidate_name)
+            .into_iter()
+            .any(|w| w.len() >= 4 && self.brand_tokens.contains(&w))
+    }
+
+    fn covers_directory(&self, dir_path: &Path) -> bool {
+        let dir_norm = dir_path
+            .to_string_lossy()
+            .replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_lowercase();
+        if dir_norm.is_empty() {
+            return false;
+        }
+        let dir_prefix = format!("{dir_norm}\\");
+        self.active_paths.iter().any(|active| {
+            *active == dir_norm
+                || active.starts_with(&dir_prefix)
+                || dir_norm.starts_with(&format!("{active}\\"))
+        })
+    }
+
+    #[cfg(test)]
+    fn from_names(names: &HashSet<String>) -> Self {
+        let mut idx = Self::default();
+        for name in names {
+            idx.add_label(name);
+        }
+        idx
+    }
 }
 
 /// Loose match: true if the folder/key name and any known app name/publisher
@@ -467,7 +682,7 @@ fn collect_shortcut_roots() -> Vec<PathBuf> {
 /// that do not correspond to any currently-installed app or protected OS folder.
 fn scan_dirs_for_unmatched(
     roots: &[(PathBuf, &'static str)],
-    known_names: &HashSet<String>,
+    known: &KnownSoftwareIndex,
 ) -> Vec<NewLeftover> {
     let mut results = Vec::new();
 
@@ -492,7 +707,7 @@ fn scan_dirs_for_unmatched(
             if SAFE_FOLDER_NAMES.contains(&normalize(folder_name).as_str()) {
                 continue;
             }
-            if matches_known_name(folder_name, known_names) {
+            if known.covers_directory(&path) || known.matches_name(folder_name) {
                 continue;
             }
 
@@ -574,7 +789,7 @@ fn is_plausible_app_cache_name(name: &str) -> bool {
 /// matching non-installed app names).
 fn scan_temp_dirs_for_stale(
     roots: &[PathBuf],
-    known_names: &HashSet<String>,
+    known: &KnownSoftwareIndex,
     max_age: Duration,
 ) -> Vec<NewLeftover> {
     let mut results = Vec::new();
@@ -611,8 +826,8 @@ fn scan_temp_dirs_for_stale(
                 .and_then(|mtime| now.duration_since(mtime).ok())
                 .is_some_and(|age| age >= max_age);
 
-            let is_non_installed_app_cache = !known_names.is_empty()
-                && !matches_known_name(folder_name, known_names)
+            let is_non_installed_app_cache = !known.is_empty()
+                && !known.matches_name(folder_name)
                 && is_plausible_app_cache_name(folder_name);
 
             if !is_older_than_max_age && !is_non_installed_app_cache {
@@ -640,7 +855,7 @@ fn scan_temp_dirs_for_stale(
     results
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 struct ResolvedShortcut {
     shortcut_path: String,
@@ -732,6 +947,7 @@ fn filter_broken_shortcuts(resolved: Vec<ResolvedShortcut>) -> Vec<NewLeftover> 
     results
 }
 
+#[cfg(test)]
 fn scan_broken_shortcuts_in_roots(roots: &[PathBuf]) -> Vec<NewLeftover> {
     let lnk_files = collect_lnk_files(roots);
     if lnk_files.is_empty() {
@@ -794,20 +1010,18 @@ fn filter_broken_scheduled_tasks(tasks: Vec<RawScheduledTask>) -> Vec<NewLeftove
     results
 }
 
-fn scan_file_leftovers(known_names: &HashSet<String>) -> Vec<NewLeftover> {
+fn scan_file_leftovers_with_shortcuts(
+    known: &KnownSoftwareIndex,
+    resolved_shortcuts: &[ResolvedShortcut],
+) -> Vec<NewLeftover> {
     let mut results = Vec::new();
     let app_roots = collect_app_data_roots();
-    results.extend(scan_dirs_for_unmatched(&app_roots, known_names));
+    results.extend(scan_dirs_for_unmatched(&app_roots, known));
 
     let temp_roots = collect_temp_roots();
-    results.extend(scan_temp_dirs_for_stale(
-        &temp_roots,
-        known_names,
-        STALE_TEMP_AGE,
-    ));
+    results.extend(scan_temp_dirs_for_stale(&temp_roots, known, STALE_TEMP_AGE));
 
-    let shortcut_roots = collect_shortcut_roots();
-    results.extend(scan_broken_shortcuts_in_roots(&shortcut_roots));
+    results.extend(filter_broken_shortcuts(resolved_shortcuts.to_vec()));
 
     results
 }
@@ -1064,7 +1278,7 @@ ConvertTo-Json -InputObject @($out) -Compress
     /// Scans direct subkeys under `HKCU\Software` for empty or orphaned
     /// third-party vendor keys that do not match any installed app and are not
     /// in Sentinel's conservative system allowlist.
-    pub fn scan_hkcu_software_leftovers(known_names: &HashSet<String>) -> Vec<NewLeftover> {
+    pub fn scan_hkcu_software_leftovers(known: &KnownSoftwareIndex) -> Vec<NewLeftover> {
         let mut results = Vec::new();
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
         let base = match hkcu.open_subkey("Software") {
@@ -1079,7 +1293,7 @@ ConvertTo-Json -InputObject @($out) -Compress
             if is_hkcu_software_allowlisted(&subkey_name) {
                 continue;
             }
-            if matches_known_name(&subkey_name, known_names) {
+            if known.matches_name(&subkey_name) {
                 continue;
             }
 
@@ -1106,7 +1320,7 @@ ConvertTo-Json -InputObject @($out) -Compress
                         "Empty registry key under HKCU\\Software ('{subkey_name}')"
                     )),
                 });
-            } else if !known_names.is_empty() && alnum_lower(&subkey_name).len() >= 3 {
+            } else if !known.is_empty() && alnum_lower(&subkey_name).len() >= 3 {
                 results.push(NewLeftover {
                     related_app_id: None,
                     category: "registry",
@@ -1382,7 +1596,7 @@ mod windows_scan {
         Vec::new()
     }
 
-    pub fn scan_hkcu_software_leftovers(_known_names: &HashSet<String>) -> Vec<NewLeftover> {
+    pub fn scan_hkcu_software_leftovers(_known: &KnownSoftwareIndex) -> Vec<NewLeftover> {
         Vec::new()
     }
 
@@ -1451,27 +1665,78 @@ fn scan_dangling_install_paths(conn: &rusqlite::Connection) -> SentinelResult<Ve
     Ok(results)
 }
 
-fn load_known_app_names(conn: &rusqlite::Connection) -> SentinelResult<HashSet<String>> {
-    let mut stmt = conn.prepare("SELECT name, publisher FROM installed_apps")?;
-    let rows = stmt.query_map([], |row| {
-        Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
-    })?;
+fn build_known_software_index(
+    conn: &rusqlite::Connection,
+    resolved_shortcuts: &[ResolvedShortcut],
+) -> SentinelResult<KnownSoftwareIndex> {
+    let mut index = KnownSoftwareIndex::default();
 
-    let mut set = HashSet::new();
+    // 1. Persisted installed_apps (Registry, MSI, Store, WinGet, Portable)
+    let mut stmt =
+        conn.prepare("SELECT name, publisher, install_path, executable_path FROM installed_apps")?;
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, Option<String>>(1)?,
+            row.get::<_, Option<String>>(2)?,
+            row.get::<_, Option<String>>(3)?,
+        ))
+    })?;
     for row in rows {
-        let (name, publisher) = row?;
-        let norm_name = normalize(&name);
-        if !norm_name.is_empty() {
-            set.insert(norm_name);
+        let (name, publisher, install_path, exe_path) = row?;
+        index.add_app(
+            &name,
+            publisher.as_deref(),
+            install_path.as_deref(),
+            exe_path.as_deref(),
+        );
+    }
+
+    // 2. Fast live Registry + Portable app signals so newly installed or
+    //    downloaded software is recognized even before Installed Apps is re-scanned.
+    for (name, publisher, install_path, exe_path) in super::apps::collect_fast_live_app_signals() {
+        index.add_app(
+            &name,
+            publisher.as_deref(),
+            install_path.as_deref(),
+            exe_path.as_deref(),
+        );
+    }
+
+    // 3. Valid existing Desktop / Start Menu shortcuts
+    for sc in resolved_shortcuts {
+        let target_raw = sc.target_path.trim().trim_matches('"').trim();
+        if target_raw.is_empty() {
+            continue;
         }
-        if let Some(p) = publisher {
-            let norm_pub = normalize(&p);
-            if !norm_pub.is_empty() {
-                set.insert(norm_pub);
+        let target = expand_env_vars(target_raw);
+        if is_checkable_local_path(&target) && Path::new(&target).exists() {
+            if let Some(stem) = Path::new(&sc.shortcut_path)
+                .file_stem()
+                .and_then(|s| s.to_str())
+            {
+                index.add_label(stem);
             }
+            index.add_path(&target);
         }
     }
-    Ok(set)
+
+    // 4. Currently running processes on the host
+    let mut sys = sysinfo::System::new();
+    sys.refresh_processes(sysinfo::ProcessesToUpdate::All);
+    for proc_info in sys.processes().values() {
+        let proc_name = proc_info.name().to_string_lossy();
+        let stem = Path::new(proc_name.as_ref())
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or(proc_name.as_ref());
+        index.add_label(stem);
+        if let Some(exe) = proc_info.exe() {
+            index.add_path(&exe.to_string_lossy());
+        }
+    }
+
+    Ok(index)
 }
 
 fn deduplicate_new_leftovers(items: Vec<NewLeftover>) -> Vec<NewLeftover> {
@@ -1504,18 +1769,40 @@ pub async fn scan_leftovers(pool: State<'_, DbPool>) -> SentinelResult<Vec<Lefto
 pub(crate) fn scan_leftovers_conn(
     conn: &rusqlite::Connection,
 ) -> SentinelResult<Vec<LeftoverItem>> {
+    // Ensure installed_apps is populated before sweeping for leftovers so
+    // first-run users never get active programs flagged as unmatched folders.
+    let cached_count: i64 = conn
+        .query_row("SELECT COUNT(*) FROM installed_apps", [], |r| r.get(0))
+        .unwrap_or(0);
+    if cached_count == 0 {
+        tracing::info!("installed_apps cache empty; running app discovery before leftover sweep");
+        if let Err(err) = super::apps::scan_installed_apps_with_sources(
+            conn,
+            super::apps::collect_all_system_apps,
+        ) {
+            tracing::warn!(error = %err, "pre-leftover app scan failed; continuing with live signals");
+        }
+    }
+
     conn.execute(
         "INSERT INTO scan_history (scan_type, status) VALUES ('leftovers', 'running')",
         [],
     )?;
     let scan_id = conn.last_insert_rowid();
 
-    let known_names = load_known_app_names(conn)?;
+    let shortcut_roots = collect_shortcut_roots();
+    let lnk_files = collect_lnk_files(&shortcut_roots);
+    let resolved_shortcuts = windows_scan::resolve_shortcuts_batch(&lnk_files);
+
+    let known = build_known_software_index(conn, &resolved_shortcuts)?;
 
     let mut found: Vec<NewLeftover> = Vec::new();
-    found.extend(scan_file_leftovers(&known_names));
+    found.extend(scan_file_leftovers_with_shortcuts(
+        &known,
+        &resolved_shortcuts,
+    ));
     found.extend(windows_scan::scan_app_paths_leftovers());
-    found.extend(windows_scan::scan_hkcu_software_leftovers(&known_names));
+    found.extend(windows_scan::scan_hkcu_software_leftovers(&known));
     found.extend(windows_scan::scan_orphaned_services());
     found.extend(windows_scan::scan_scheduled_task_leftovers());
     found.extend(scan_dangling_install_paths(conn)?);
@@ -2279,8 +2566,9 @@ mod tests {
         std::fs::create_dir_all(temp_root.join("AbandonedToolCache")).unwrap();
         std::fs::write(temp_root.join("AbandonedToolCache").join("a.bin"), b"abc").unwrap();
 
-        let mut known = HashSet::new();
-        known.insert("installedapp".to_string());
+        let mut known_set = HashSet::new();
+        known_set.insert("installedapp".to_string());
+        let known = KnownSoftwareIndex::from_names(&known_set);
 
         let unmatched = scan_dirs_for_unmatched(&[(app_root.clone(), "safe")], &known);
         assert_eq!(unmatched.len(), 1);
@@ -2304,6 +2592,49 @@ mod tests {
         // Everything except safe container folders is treated as stale when age >= max_age
         let all_aged = scan_temp_dirs_for_stale(&[temp_root], &known, Duration::from_secs(0));
         assert_eq!(all_aged.len(), 3);
+    }
+
+    #[test]
+    fn downloaded_and_shortcut_backed_apps_like_riot_client_are_not_flagged_as_leftovers() {
+        let tmp = TestTempDir::new("riot_guard");
+        let app_data = tmp.path.join("LocalAppData");
+        let program_data = tmp.path.join("ProgramData");
+        let riot_install = tmp.path.join("Riot Games").join("Riot Client");
+        let riot_exe = riot_install.join("RiotClientServices.exe");
+        std::fs::create_dir_all(&riot_install).unwrap();
+        std::fs::write(&riot_exe, b"riot").unwrap();
+
+        // Real vendor data folders named "Riot Games" while app is named "Riot Client"
+        std::fs::create_dir_all(app_data.join("Riot Games").join("Riot Client")).unwrap();
+        std::fs::create_dir_all(program_data.join("Riot Games").join("Metadata")).unwrap();
+        // Genuine deleted app leftover
+        std::fs::create_dir_all(app_data.join("DeletedGame99")).unwrap();
+        std::fs::write(app_data.join("DeletedGame99").join("old.bin"), b"123").unwrap();
+
+        let mut idx = KnownSoftwareIndex::default();
+        idx.add_app(
+            "Riot Client",
+            None,
+            Some(&riot_install.to_string_lossy()),
+            Some(&riot_exe.to_string_lossy()),
+        );
+
+        assert!(idx.matches_name("Riot Games"));
+        assert!(idx.matches_name("RiotGames"));
+        assert!(idx.covers_directory(&riot_install));
+
+        let unmatched = scan_dirs_for_unmatched(
+            &[
+                (app_data.clone(), "safe"),
+                (program_data.clone(), "warning"),
+            ],
+            &idx,
+        );
+        assert_eq!(unmatched.len(), 1);
+        assert_eq!(
+            unmatched[0].path,
+            app_data.join("DeletedGame99").to_string_lossy()
+        );
     }
 
     #[test]

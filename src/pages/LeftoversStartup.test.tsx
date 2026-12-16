@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { Leftovers, stripRegistryPathMetadata } from "@/pages/Leftovers";
 import { Startup, resolveStartupExplorerPath } from "@/pages/Startup";
+import { setNerdMode } from "@/lib/nerd-mode";
 import { commands } from "@/lib/tauri";
 import type { DeleteLeftoversReport, LeftoverItem, StartupItem } from "@/types/system";
 
@@ -147,6 +148,7 @@ const SAMPLE_STARTUP_ITEMS: StartupItem[] = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  setNerdMode(false);
 });
 
 describe("Helper functions", () => {
@@ -176,7 +178,7 @@ describe("Helper functions", () => {
 });
 
 describe("Leftovers Page", () => {
-  it("renders real coverage summary, leftover cards, sizes, and detail text", async () => {
+  it("renders plain-English defaults and switches to technical labels when For Nerds is toggled ON", async () => {
     mockedCommands.getLeftovers.mockResolvedValue(SAMPLE_LEFTOVERS);
 
     renderWithProviders(["/leftovers"], <Leftovers />);
@@ -184,20 +186,70 @@ describe("Leftovers Page", () => {
     expect(await screen.findByText("C:\\Users\\tanu\\AppData\\Local\\OldApp")).toBeInTheDocument();
     expect(screen.queryByText(/not yet implemented/i)).not.toBeInTheDocument();
 
+    // Default Simple Mode coverage summary & protection notice
     for (const label of [
-      "Files & Folders",
+      "Unused App Folders",
       "Temp Caches",
       "Broken Shortcuts",
-      "Registry Keys",
-      "Orphaned Services",
-      "Scheduled Tasks",
+      "Old Settings Entries",
+      "Missing Background Programs",
+      "Broken Scheduled Tasks",
     ]) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
+    expect(screen.getByText(/active and downloaded apps are protected automatically/i)).toBeInTheDocument();
+
+    // Plain-English category, severity, and action labels
+    for (const label of [
+      "Unused Files & Folders",
+      "Old Settings",
+      "Missing Background App",
+      "Broken Timed Task",
+      "Safe to remove",
+      "Check first",
+      "Important",
+    ]) {
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    }
+    expect(screen.getByLabelText("Preview First")).toBeInTheDocument();
+    expect(screen.getByLabelText("Move to Recycle Bin")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open Folder/i })).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /View Setting/i })).toHaveLength(2);
+    expect(screen.queryByText(/HKLM\\/)).not.toBeInTheDocument();
 
     expect(screen.getByText("5.0 MB")).toBeInTheDocument();
     expect(screen.getByText("Orphaned cache folder from uninstalled OldApp")).toBeInTheDocument();
     expect(screen.getByText("Orphaned Windows service binary missing on disk")).toBeInTheDocument();
+
+    // Toggle For Nerds ON
+    fireEvent.click(screen.getByRole("switch", { name: /For Nerds/i }));
+
+    for (const label of [
+      "Files & Folders",
+      "Registry Keys",
+      "Orphaned Services",
+      "Scheduled Tasks",
+      "Registry",
+      "Service",
+      "Scheduled Task",
+      "Safe",
+      "Warning",
+      "Critical",
+    ]) {
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    }
+    expect(screen.getByLabelText("Dry-Run")).toBeInTheDocument();
+    expect(screen.getByLabelText("Recycle Bin")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Jump to Path/i })).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: /Inspect in Registry/i })).toHaveLength(2);
+    expect(
+      screen.getByText("HKLM\\SOFTWARE\\WOW6432Node\\OldApp (x86)\\Config [Value: InstallDir]")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "HKLM\\SYSTEM\\CurrentControlSet\\Services\\OldSvc (image: C:\\Program Files (x86)\\OldApp\\svc.exe)"
+      )
+    ).toBeInTheDocument();
   });
 
   it("filters by category, severity, and search query", async () => {
@@ -207,14 +259,14 @@ describe("Leftovers Page", () => {
     await screen.findByText("C:\\Users\\tanu\\AppData\\Local\\OldApp");
 
     const catGroup = screen.getByRole("group", { name: "Filter by category" });
-    fireEvent.click(within(catGroup).getByRole("button", { name: /Scheduled Tasks/i }));
+    fireEvent.click(within(catGroup).getByRole("button", { name: /Broken Timed Task/i }));
 
     expect(screen.getByText("\\OldApp\\UpdaterTask")).toBeInTheDocument();
     expect(screen.queryByText("C:\\Users\\tanu\\AppData\\Local\\OldApp")).not.toBeInTheDocument();
 
     fireEvent.click(within(catGroup).getByRole("button", { name: /All Categories/i }));
     const sevGroup = screen.getByRole("group", { name: "Filter by severity" });
-    fireEvent.click(within(sevGroup).getByRole("button", { name: /Critical/i }));
+    fireEvent.click(within(sevGroup).getByRole("button", { name: /Important/i }));
 
     expect(screen.getByText(/OldSvc/)).toBeInTheDocument();
     expect(screen.queryByText("\\OldApp\\UpdaterTask")).not.toBeInTheDocument();
@@ -224,7 +276,7 @@ describe("Leftovers Page", () => {
       target: { value: "InstallDir" },
     });
 
-    expect(screen.getByText(/InstallDir/)).toBeInTheDocument();
+    expect(screen.getByText(/OldApp \(x86\) › Config/)).toBeInTheDocument();
     expect(screen.queryByText("C:\\Users\\tanu\\AppData\\Local\\OldApp")).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Search leftovers"), {
@@ -235,19 +287,19 @@ describe("Leftovers Page", () => {
     expect(screen.getByText("C:\\Users\\tanu\\AppData\\Local\\OldApp")).toBeInTheDocument();
   });
 
-  it("supports Jump to Path and Inspect in Registry cross-navigation", async () => {
+  it("supports Open Folder / Jump to Path and View Setting / Inspect in Registry cross-navigation", async () => {
     mockedCommands.getLeftovers.mockResolvedValue(SAMPLE_LEFTOVERS);
 
     renderWithProviders(["/leftovers"], <Leftovers />);
     await screen.findByText("C:\\Users\\tanu\\AppData\\Local\\OldApp");
 
-    const jumpLink = screen.getByRole("link", { name: /Jump to Path/i });
+    const jumpLink = screen.getByRole("link", { name: /Open Folder/i });
     expect(jumpLink).toHaveAttribute(
       "href",
       `/explorer?path=${encodeURIComponent("C:\\Users\\tanu\\AppData\\Local\\OldApp")}`
     );
 
-    const regLinks = screen.getAllByRole("link", { name: /Inspect in Registry/i });
+    const regLinks = screen.getAllByRole("link", { name: /View Setting/i });
     expect(regLinks).toHaveLength(2);
     expect(regLinks[0]).toHaveAttribute(
       "href",
@@ -335,18 +387,18 @@ describe("Leftovers Page", () => {
     fireEvent.click(screen.getByRole("button", { name: /Select Safe/i }));
     expect(screen.getByRole("button", { name: /Delete Selected \(2\)/i })).toBeEnabled();
 
-    fireEvent.click(screen.getByLabelText("Dry-Run"));
+    fireEvent.click(screen.getByLabelText("Preview First"));
     fireEvent.click(screen.getByRole("button", { name: /Delete Selected \(2\)/i }));
 
     await waitFor(() => {
       expect(mockedCommands.deleteLeftoverItems).toHaveBeenCalledWith([1, 4], true, true);
     });
-    expect(await screen.findByText("Dry-Run Preview")).toBeInTheDocument();
+    expect(await screen.findByText("Preview First Report")).toBeInTheDocument();
     expect(screen.getByText(/item\(s\) would be deleted/i)).toBeInTheDocument();
     expect(screen.getByText("C:\\Users\\tanu\\AppData\\Local\\OldApp")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByLabelText("Dry-Run"));
-    fireEvent.click(screen.getByLabelText("Recycle Bin"));
+    fireEvent.click(screen.getByLabelText("Preview First"));
+    fireEvent.click(screen.getByLabelText("Move to Recycle Bin"));
     fireEvent.click(screen.getByRole("button", { name: /Delete Selected \(2\)/i }));
 
     expect(await screen.findByText(/Confirm deletion of 2 leftover item/i)).toBeInTheDocument();
@@ -368,6 +420,7 @@ describe("Leftovers Page", () => {
   });
 
   it("renders Frost Atlas KPIs, CodeMark paths, urgent copy, SVH confirmation modal, and strike-highlight on dry-run", async () => {
+    setNerdMode(true);
     mockedCommands.getLeftovers.mockResolvedValue(SAMPLE_LEFTOVERS);
     mockedCommands.deleteLeftoverItems.mockResolvedValue({
       deleted: 2,
@@ -401,13 +454,52 @@ describe("Leftovers Page", () => {
 });
 
 describe("Startup Page", () => {
-  it("renders coverage summary, impact badges, location labels, and cross-navigation links", async () => {
+  it("renders Sign-In Apps plain-English defaults and switches to technical labels when For Nerds is toggled ON", async () => {
     mockedCommands.getStartupItems.mockResolvedValue(SAMPLE_STARTUP_ITEMS);
 
     renderWithProviders(["/startup"], <Startup />);
     expect(await screen.findByText("Discord")).toBeInTheDocument();
 
     expect(screen.queryByText(/not implemented yet/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Sign-In Apps" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Control which programs start automatically when you sign in to Windows.")
+    ).toBeInTheDocument();
+
+    for (const label of [
+      "Sign-In Settings",
+      "One-Time Sign-In",
+      "Startup Folder",
+      "Timed Task",
+      "Background Service",
+    ]) {
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    }
+
+    expect(screen.getByText("Heavy impact")).toBeInTheDocument();
+    expect(screen.getAllByText("Medium impact")).toHaveLength(2);
+    expect(screen.getAllByText("Light impact")).toHaveLength(2);
+    expect(screen.queryByText(/\/100/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/HKCU\\/)).not.toBeInTheDocument();
+
+    const simpleRegLinks = screen.getAllByRole("link", { name: /View Setting/i });
+    expect(simpleRegLinks).toHaveLength(2);
+    expect(simpleRegLinks[0]).toHaveAttribute(
+      "href",
+      `/registry?path=${encodeURIComponent("HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run")}&tab=editor`
+    );
+
+    const simplePathLinks = screen.getAllByRole("link", { name: /Open Folder/i });
+    expect(simplePathLinks).toHaveLength(4);
+    expect(simplePathLinks[0]).toHaveAttribute(
+      "href",
+      `/explorer?path=${encodeURIComponent("C:\\Program Files\\Discord")}`
+    );
+
+    // Toggle For Nerds ON
+    fireEvent.click(screen.getByRole("switch", { name: /For Nerds/i }));
+
+    expect(screen.getByRole("heading", { name: "Startup" })).toBeInTheDocument();
     for (const source of [
       "Registry Run/RunOnce",
       "Startup Folders",
@@ -417,11 +509,11 @@ describe("Startup Page", () => {
       expect(screen.getAllByText(source).length).toBeGreaterThan(0);
     }
 
-    expect(screen.getByText(/High · 82/)).toBeInTheDocument();
-    expect(screen.getByText(/Medium · 50/)).toBeInTheDocument();
-    expect(screen.getByText(/Low · 20/)).toBeInTheDocument();
-    expect(screen.getByText(/Low · 35/)).toBeInTheDocument();
-    expect(screen.getByText(/Medium · 70/)).toBeInTheDocument();
+    expect(screen.getByText("Impact 82/100")).toBeInTheDocument();
+    expect(screen.getByText("Impact 50/100")).toBeInTheDocument();
+    expect(screen.getByText("Impact 20/100")).toBeInTheDocument();
+    expect(screen.getByText("Impact 35/100")).toBeInTheDocument();
+    expect(screen.getByText("Impact 70/100")).toBeInTheDocument();
 
     expect(screen.getByText("Registry (Run)")).toBeInTheDocument();
     expect(screen.getByText("Registry (RunOnce)")).toBeInTheDocument();
@@ -431,17 +523,9 @@ describe("Startup Page", () => {
 
     const regLinks = screen.getAllByRole("link", { name: /Jump to Registry/i });
     expect(regLinks).toHaveLength(2);
-    expect(regLinks[0]).toHaveAttribute(
-      "href",
-      `/registry?path=${encodeURIComponent("HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Run")}&tab=editor`
-    );
 
     const pathLinks = screen.getAllByRole("link", { name: /Jump to Path/i });
     expect(pathLinks).toHaveLength(4);
-    expect(pathLinks[0]).toHaveAttribute(
-      "href",
-      `/explorer?path=${encodeURIComponent("C:\\Program Files\\Discord")}`
-    );
 
     fireEvent.click(pathLinks[0]);
     expect(screen.getByTestId("location-probe")).toHaveTextContent(
@@ -456,7 +540,7 @@ describe("Startup Page", () => {
     await screen.findByText("Discord");
 
     const locGroup = screen.getByRole("group", { name: "Filter by location type" });
-    fireEvent.click(within(locGroup).getByRole("button", { name: /Scheduled Tasks/i }));
+    fireEvent.click(within(locGroup).getByRole("button", { name: /Timed Task/i }));
 
     expect(screen.getByText("TelemetryTask")).toBeInTheDocument();
     expect(screen.queryByText("Discord")).not.toBeInTheDocument();
@@ -519,6 +603,7 @@ describe("Startup Page", () => {
   });
 
   it("renders Frost Atlas KPIs, CodeMark commands/paths, and strike-highlight on disabled startup entries", async () => {
+    setNerdMode(true);
     mockedCommands.getStartupItems.mockResolvedValue(SAMPLE_STARTUP_ITEMS);
 
     const { container } = renderWithProviders(["/startup"], <Startup />);

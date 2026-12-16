@@ -1026,6 +1026,31 @@ pub(crate) fn collect_all_system_apps() -> Vec<NormalizedApp> {
     apps
 }
 
+pub(crate) type LiveAppSignal = (String, Option<String>, Option<String>, Option<String>);
+
+/// Fast live app metadata snapshot (Win32 Registry Uninstall + Portable roots)
+/// used by the leftover scanner so newly installed or downloaded apps are never
+/// misclassified as leftovers even if `installed_apps` hasn't been re-scanned.
+pub(crate) fn collect_fast_live_app_signals() -> Vec<LiveAppSignal> {
+    let mut apps: Vec<NormalizedApp> = windows_impl::enumerate_uninstall_entries()
+        .into_iter()
+        .filter_map(entry_to_normalized_app)
+        .collect();
+
+    let covered_paths: Vec<PathBuf> = apps
+        .iter()
+        .filter_map(|a| a.install_path.as_ref().map(PathBuf::from))
+        .filter(|p| !safety::is_protected_fs_path(p))
+        .collect();
+
+    let roots = portable_scan_roots();
+    apps.extend(discover_portable_apps_in_roots(&roots, &covered_paths));
+
+    apps.into_iter()
+        .map(|a| (a.name, a.publisher, a.install_path, a.executable_path))
+        .collect()
+}
+
 // ---------------------------------------------------------------------
 // Database scan, persistence, and query commands
 // ---------------------------------------------------------------------

@@ -22,6 +22,8 @@ import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { CodeMark, FadeGroup, ScrollGlassHeader } from "@/components/ui/code-mark";
+import { NerdModeToggle } from "@/components/ui/nerd-toggle";
+import { useNerdMode } from "@/lib/nerd-mode";
 import { commands } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import type { SafetySettings } from "@/types/system";
@@ -34,32 +36,56 @@ type RestoreFeedback =
 
 interface GuardrailOption {
   key: keyof SafetySettings;
-  label: string;
-  description: string;
+  simpleLabel: string;
+  simpleDescription: string;
+  nerdLabel: string;
+  nerdDescription: string;
   emphasis?: "warning";
 }
 
 const GUARDRAIL_OPTIONS: GuardrailOption[] = [
   {
     key: "use_recycle_bin",
-    label: "Use Windows Recycle Bin by default",
-    description:
+    simpleLabel: "Send deleted files to Recycle Bin",
+    simpleDescription:
+      "Move removed files and leftovers to the Windows Recycle Bin so you can recover them if needed.",
+    nerdLabel: "Use Windows Recycle Bin by default",
+    nerdDescription:
       "Send deleted files, Explorer items, and leftovers to the Windows Recycle Bin instead of permanent deletion.",
   },
   {
     key: "auto_reg_backup",
-    label: "Auto-backup registry keys (.reg) before edit/delete",
-    description:
+    simpleLabel: "Back up Windows settings before changes",
+    simpleDescription:
+      "Save a recovery copy of Windows settings automatically before Sentinel makes any changes.",
+    nerdLabel: "Auto-backup registry keys (.reg) before edit/delete",
+    nerdDescription:
       "Automatically export a timestamped .reg snapshot to the Backup Vault before modifying or removing keys.",
   },
   {
     key: "dry_run_mode",
-    label: "Dry-Run simulation mode",
-    description:
+    simpleLabel: "Preview changes before deleting (no real changes)",
+    simpleDescription:
+      "Test cleanups safely first to see what would be removed without changing or deleting anything.",
+    nerdLabel: "Dry-Run simulation mode",
+    nerdDescription:
       "Simulate cleanup, leftover removal, and registry fixes without writing or deleting anything on disk or registry.",
     emphasis: "warning",
   },
 ];
+
+function formatActionTypeLabel(actionType: string): string {
+  switch (actionType) {
+    case "registry_backup":
+      return "Settings backup";
+    case "delete_leftover":
+      return "Removed leftover";
+    case "create_restore_point":
+      return "Restore point";
+    default:
+      return actionType.replace(/_/g, " ");
+  }
+}
 
 function formatTimestamp(value: string): string {
   if (!value) return "—";
@@ -207,6 +233,7 @@ function GuardrailToggle({
 }
 
 export function SafetyLogs() {
+  const { nerdMode } = useNerdMode();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -347,29 +374,50 @@ export function SafetyLogs() {
   }, [logs, actionTypeFilter, searchQuery]);
 
   const urgentHeaderCopy = safetySettingsQuery.data?.dry_run_mode
-    ? "Simulation active — Protect system first with a restore point before switching to live cleanup."
+    ? nerdMode
+      ? "Simulation active — Protect system first with a restore point before switching to live cleanup."
+      : "Preview mode is on — Create a Windows restore point before making real changes."
     : failureCount > 0
-      ? `Action required: ${failureCount} failed audit ${failureCount === 1 ? "event" : "events"} recorded — Protect system first before retrying.`
-      : "Protect system first — Create a restore point and verify .reg auto-backup before system edits.";
+      ? nerdMode
+        ? `Action required: ${failureCount} failed audit ${failureCount === 1 ? "event" : "events"} recorded — Protect system first before retrying.`
+        : `Needs attention: ${failureCount} ${failureCount === 1 ? "action" : "actions"} could not complete — Create a restore point before retrying.`
+      : nerdMode
+        ? "Protect system first — Create a restore point and verify .reg auto-backup before system edits."
+        : "Protect your PC first — Create a restore point before making major cleanups.";
 
   return (
     <div className="min-w-0 space-y-6">
       <ScrollGlassHeader
-        title="Safety & Audit Logs"
-        tag={safetySettingsQuery.data?.dry_run_mode ? "Dry-Run Active" : "Guarded"}
-        description="Windows System Restore checkpoints, safety guardrails, .reg backup vault, and full action audit trail."
+        title={nerdMode ? "Safety & Logs" : "Backups & Safety"}
+        tag={
+          safetySettingsQuery.data?.dry_run_mode
+            ? nerdMode
+              ? "Dry-Run Active"
+              : "Preview Mode"
+            : nerdMode
+              ? "Guarded"
+              : "Protected"
+        }
+        description={
+          nerdMode
+            ? "Windows System Restore checkpoints, safety guardrails, .reg backup vault, and full action audit trail."
+            : "Keep your PC safe with restore points, automatic settings backups, and a history of recent changes."
+        }
         urgentCopy={urgentHeaderCopy}
         actions={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={refreshAll}
-            disabled={isAnyFetching}
-            className="whitespace-nowrap shrink-0 focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <RefreshCw className={cn("h-3.5 w-3.5", isAnyFetching && "animate-spin")} />
-            Refresh All
-          </Button>
+          <>
+            <NerdModeToggle />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={refreshAll}
+              disabled={isAnyFetching}
+              className="whitespace-nowrap shrink-0 focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", isAnyFetching && "animate-spin")} />
+              Refresh All
+            </Button>
+          </>
         }
       />
 
@@ -381,9 +429,18 @@ export function SafetyLogs() {
           >
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
             <div className="min-w-0">
-              <span className="font-semibold">Dry-Run Simulation Mode is active.</span> Destructive
-              cleanup, leftover deletion, and registry fixes will preview actions without modifying
-              files or registry keys.
+              {nerdMode ? (
+                <>
+                  <span className="font-semibold">Dry-Run Simulation Mode is active.</span> Destructive
+                  cleanup, leftover deletion, and registry fixes will preview actions without modifying
+                  files or registry keys.
+                </>
+              ) : (
+                <>
+                  <span className="font-semibold">Preview Mode is active.</span> Cleanups will only
+                  show what would be removed without changing or deleting anything on your PC.
+                </>
+              )}
             </div>
           </div>
         )}
@@ -391,31 +448,41 @@ export function SafetyLogs() {
         <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <SafetyKpiCard
             icon={SlidersHorizontal}
-            label="Guardrails Enabled"
+            label={nerdMode ? "Guardrails Enabled" : "Safety Rules On"}
             value={activeGuardrailCount}
-            sub="Out of 3 protection rules"
+            sub={nerdMode ? "Out of 3 protection rules" : "Out of 3 safety protections"}
             badgeLabel={activeGuardrailCount >= 2 ? "Protected" : "Action required"}
             badgeTone={activeGuardrailCount >= 2 ? "success" : "warning"}
           />
           <SafetyKpiCard
             icon={ShieldPlus}
-            label="Restore Checkpoints"
+            label={nerdMode ? "Restore Checkpoints" : "Restore Points"}
             value={restorePoints.length}
-            sub="Windows System Restore"
-            badgeLabel={restorePoints.length > 0 ? "Ready" : "Protect system first"}
+            sub={nerdMode ? "Windows System Restore" : "Windows recovery points"}
+            badgeLabel={
+              restorePoints.length > 0
+                ? "Ready"
+                : nerdMode
+                  ? "Protect system first"
+                  : "Create one first"
+            }
             badgeTone={restorePoints.length > 0 ? "success" : "warning"}
           />
           <SafetyKpiCard
             icon={FileCode2}
-            label=".reg Backup Vault"
+            label={nerdMode ? ".reg Backup Vault" : "Saved Backups"}
             value={backups.length}
-            sub="Exported registry snapshots"
+            sub={nerdMode ? "Exported registry snapshots" : "Settings copies saved"}
           />
           <SafetyKpiCard
             icon={ShieldAlert}
-            label="Audit Failures"
+            label={nerdMode ? "Audit Failures" : "Issues Found"}
             value={failureCount}
-            sub={`${logs.length} total recorded events`}
+            sub={
+              nerdMode
+                ? `${logs.length} total recorded events`
+                : `${logs.length} recent actions logged`
+            }
             badgeLabel={failureCount > 0 ? "Action required" : "All clear"}
             badgeTone={failureCount > 0 ? "destructive" : "success"}
           />
@@ -430,7 +497,7 @@ export function SafetyLogs() {
                   <SlidersHorizontal className="h-4 w-4" />
                 </div>
                 <CardTitle className="truncate text-base font-semibold text-foreground">
-                  Safety Guardrails
+                  {nerdMode ? "Safety Guardrails" : "Safety Rules"}
                 </CardTitle>
               </div>
               {updateSettingsMutation.isPending && (
@@ -449,7 +516,11 @@ export function SafetyLogs() {
 
               {safetySettingsQuery.isError && (
                 <PanelError
-                  title="Failed to load safety guardrails"
+                  title={
+                    nerdMode
+                      ? "Failed to load safety guardrails"
+                      : "Failed to load safety rules"
+                  }
                   error={safetySettingsQuery.error}
                   onRetry={() => safetySettingsQuery.refetch()}
                 />
@@ -467,8 +538,8 @@ export function SafetyLogs() {
                   {GUARDRAIL_OPTIONS.map((option) => (
                     <GuardrailToggle
                       key={option.key}
-                      label={option.label}
-                      description={option.description}
+                      label={nerdMode ? option.nerdLabel : option.simpleLabel}
+                      description={nerdMode ? option.nerdDescription : option.simpleDescription}
                       checked={safetySettingsQuery.data[option.key]}
                       disabled={updateSettingsMutation.isPending}
                       emphasis={option.emphasis}
@@ -488,7 +559,7 @@ export function SafetyLogs() {
                   <ShieldPlus className="h-4 w-4" />
                 </div>
                 <CardTitle className="truncate text-base font-semibold text-foreground">
-                  System Restore Points
+                  {nerdMode ? "System Restore Points" : "Windows Restore Points"}
                 </CardTitle>
               </div>
               <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary shadow-color-primary">
@@ -506,7 +577,11 @@ export function SafetyLogs() {
                   aria-label="Restore point description"
                   value={restoreDescription}
                   onChange={(e) => setRestoreDescription(e.target.value)}
-                  placeholder="Protect system first — describe checkpoint (e.g. Before registry cleanup)"
+                  placeholder={
+                    nerdMode
+                      ? "Protect system first — describe checkpoint (e.g. Before registry cleanup)"
+                      : "Describe this backup (e.g. Before cleaning old apps)"
+                  }
                   className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
                 <Button
@@ -551,13 +626,17 @@ export function SafetyLogs() {
 
               {restorePointsQuery.isLoading && (
                 <div className="flex h-28 items-center justify-center text-sm text-muted-foreground">
-                  Querying Windows Restore Points…
+                  {nerdMode ? "Querying Windows Restore Points…" : "Checking Windows Restore Points…"}
                 </div>
               )}
 
               {restorePointsQuery.isError && (
                 <PanelError
-                  title="Unable to enumerate Windows Restore Points (may require Administrator privileges)"
+                  title={
+                    nerdMode
+                      ? "Unable to enumerate Windows Restore Points (may require Administrator privileges)"
+                      : "Could not load Windows Restore Points (may require Administrator permission)"
+                  }
                   error={restorePointsQuery.error}
                   onRetry={() => restorePointsQuery.refetch()}
                 />
@@ -567,8 +646,9 @@ export function SafetyLogs() {
                 !restorePointsQuery.isError &&
                 restorePoints.length === 0 && (
                   <div className="frost-panel rounded-xl px-4 py-6 text-center text-xs font-normal text-muted-foreground">
-                    No Windows System Restore points found. System Restore may be disabled for your
-                    system drive or require elevated Administrator privileges to query.
+                    {nerdMode
+                      ? "No Windows System Restore points found. System Restore may be disabled for your system drive or require elevated Administrator privileges to query."
+                      : "No Windows restore points found yet. System Restore may be turned off in Windows or require Administrator permission."}
                   </div>
                 )}
 
@@ -590,7 +670,7 @@ export function SafetyLogs() {
                           </span>
                         </div>
                         <div className="flex min-w-0 flex-wrap items-center gap-2.5 sm:shrink-0">
-                          <CodeMark>{rp.restore_point_type}</CodeMark>
+                          {nerdMode && <CodeMark>{rp.restore_point_type}</CodeMark>}
                           <span
                             className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground tabular-nums"
                             title={rp.creation_time}
@@ -616,10 +696,12 @@ export function SafetyLogs() {
               </div>
               <div className="min-w-0">
                 <CardTitle className="text-base font-semibold text-foreground">
-                  .reg Backup Vault
+                  {nerdMode ? ".reg Backup Vault" : "Saved Settings Backups"}
                 </CardTitle>
                 <p className="text-xs font-normal text-muted-foreground">
-                  Automatic and manual registry snapshots exported before edits or removals.
+                  {nerdMode
+                    ? "Automatic and manual registry snapshots exported before edits or removals."
+                    : "Automatic copies of Windows settings saved before any changes are made."}
                 </p>
               </div>
             </div>
@@ -631,13 +713,17 @@ export function SafetyLogs() {
           <CardContent className="min-w-0">
             {backupsQuery.isLoading && (
               <div className="flex h-24 items-center justify-center text-sm text-muted-foreground">
-                Loading .reg backup vault…
+                {nerdMode ? "Loading .reg backup vault…" : "Loading saved settings backups…"}
               </div>
             )}
 
             {backupsQuery.isError && (
               <PanelError
-                title="Failed to load registry backups"
+                title={
+                  nerdMode
+                    ? "Failed to load registry backups"
+                    : "Failed to load saved settings backups"
+                }
                 error={backupsQuery.error}
                 onRetry={() => backupsQuery.refetch()}
               />
@@ -645,8 +731,9 @@ export function SafetyLogs() {
 
             {!backupsQuery.isLoading && !backupsQuery.isError && backups.length === 0 && (
               <div className="frost-panel rounded-xl px-4 py-6 text-center text-xs font-normal text-muted-foreground">
-                No .reg registry backups recorded yet. Snapshots appear here when Sentinel backs up
-                or fixes registry keys.
+                {nerdMode
+                  ? "No .reg registry backups recorded yet. Snapshots appear here when Sentinel backs up or fixes registry keys."
+                  : "No saved settings backups yet. Backups appear here automatically whenever Sentinel makes changes."}
               </div>
             )}
 
@@ -667,16 +754,20 @@ export function SafetyLogs() {
                           {backup.reason}
                         </span>
                       </div>
-                      <div className="min-w-0">
-                        <CodeMark className="inline-block max-w-full font-medium text-foreground">
-                          {backup.registry_path}
-                        </CodeMark>
-                      </div>
-                      <div className="min-w-0">
-                        <CodeMark className="inline-block max-w-full text-muted-foreground">
-                          {backup.backup_file}
-                        </CodeMark>
-                      </div>
+                      {nerdMode && (
+                        <>
+                          <div className="min-w-0">
+                            <CodeMark className="inline-block max-w-full font-medium text-foreground">
+                              {backup.registry_path}
+                            </CodeMark>
+                          </div>
+                          <div className="min-w-0">
+                            <CodeMark className="inline-block max-w-full text-muted-foreground">
+                              {backup.backup_file}
+                            </CodeMark>
+                          </div>
+                        </>
+                      )}
                     </div>
 
                     <Button
@@ -690,7 +781,7 @@ export function SafetyLogs() {
                       }
                     >
                       <BookMarked className="h-3.5 w-3.5" />
-                      Inspect Key
+                      {nerdMode ? "Inspect Key" : "View Setting"}
                     </Button>
                   </div>
                 ))}
@@ -709,10 +800,12 @@ export function SafetyLogs() {
                 </div>
                 <div className="min-w-0">
                   <CardTitle className="text-base font-semibold text-foreground">
-                    Audit Trail
+                    {nerdMode ? "Audit Trail" : "Recent Activity"}
                   </CardTitle>
                   <p className="text-xs font-normal text-muted-foreground">
-                    Chronological log of Sentinel actions, outcomes, and target paths.
+                    {nerdMode
+                      ? "Chronological log of Sentinel actions, outcomes, and target paths."
+                      : "Timeline of recent cleanups, backups, and system checks."}
                   </p>
                 </div>
               </div>
@@ -730,7 +823,11 @@ export function SafetyLogs() {
                   aria-label="Search audit logs"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search target, detail, or action type…"
+                  placeholder={
+                    nerdMode
+                      ? "Search target, detail, or action type…"
+                      : "Search recent activity…"
+                  }
                   className="h-9 w-full min-w-0 rounded-lg border border-input bg-background pl-8 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
               </div>
@@ -741,10 +838,10 @@ export function SafetyLogs() {
                 onChange={(e) => setActionTypeFilter(e.target.value)}
                 className="h-9 min-w-0 rounded-lg border border-input bg-background px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-56"
               >
-                <option value="all">All action types</option>
+                <option value="all">{nerdMode ? "All action types" : "All activity"}</option>
                 {availableActionTypes.map((type) => (
                   <option key={type} value={type}>
-                    {type}
+                    {nerdMode ? type : formatActionTypeLabel(type)}
                   </option>
                 ))}
               </select>
@@ -754,13 +851,13 @@ export function SafetyLogs() {
           <CardContent className="min-w-0">
             {actionLogsQuery.isLoading && (
               <div className="flex h-28 items-center justify-center text-sm text-muted-foreground">
-                Loading audit trail…
+                {nerdMode ? "Loading audit trail…" : "Loading recent activity…"}
               </div>
             )}
 
             {actionLogsQuery.isError && (
               <PanelError
-                title="Failed to load audit logs"
+                title={nerdMode ? "Failed to load audit logs" : "Failed to load recent activity"}
                 error={actionLogsQuery.error}
                 onRetry={() => actionLogsQuery.refetch()}
               />
@@ -768,7 +865,7 @@ export function SafetyLogs() {
 
             {!actionLogsQuery.isLoading && !actionLogsQuery.isError && logs.length === 0 && (
               <div className="frost-panel rounded-xl px-4 py-8 text-center text-xs font-normal text-muted-foreground">
-                No audit log entries recorded yet.
+                {nerdMode ? "No audit log entries recorded yet." : "No recent activity recorded yet."}
               </div>
             )}
 
@@ -777,7 +874,11 @@ export function SafetyLogs() {
               logs.length > 0 &&
               filteredLogs.length === 0 && (
                 <div className="frost-panel flex flex-col items-center gap-2 rounded-xl px-4 py-8 text-center text-xs font-normal text-muted-foreground">
-                  <span>No audit log entries match the active filters.</span>
+                  <span>
+                    {nerdMode
+                      ? "No audit log entries match the active filters."
+                      : "No activity entries match the active filters."}
+                  </span>
                   <Button
                     variant="outline"
                     size="sm"
@@ -812,7 +913,13 @@ export function SafetyLogs() {
                             Failed
                           </span>
                         )}
-                        <CodeMark>{entry.action_type}</CodeMark>
+                        {nerdMode ? (
+                          <CodeMark>{entry.action_type}</CodeMark>
+                        ) : (
+                          <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-md bg-secondary/80 px-2 py-0.5 text-xs font-medium text-foreground">
+                            {formatActionTypeLabel(entry.action_type)}
+                          </span>
+                        )}
                       </div>
                       <span
                         className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground tabular-nums"
@@ -825,7 +932,13 @@ export function SafetyLogs() {
 
                     <div className="grid min-w-0 grid-cols-1 gap-2 md:grid-cols-12 md:items-start">
                       <div className="min-w-0 md:col-span-7">
-                        <CodeMark className="inline-block max-w-full">{entry.target}</CodeMark>
+                        {nerdMode ? (
+                          <CodeMark className="inline-block max-w-full">{entry.target}</CodeMark>
+                        ) : (
+                          <span className="block truncate text-xs font-medium text-foreground">
+                            {entry.target}
+                          </span>
+                        )}
                       </div>
                       <p className="min-w-0 break-words text-xs font-normal text-muted-foreground md:col-span-5 md:text-right">
                         {entry.detail || "—"}

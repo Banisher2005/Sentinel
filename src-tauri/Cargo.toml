@@ -58,6 +58,7 @@ windows = { version = "0.58", features = [
 # Used instead of hand-rolled FFI in commands::apps, which is almost
 # entirely registry reads.
 winreg = "0.52"
+window-vibrancy = "0.6"
 
 [features]
 custom-protocol = ["tauri/custom-protocol"]

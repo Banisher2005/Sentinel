@@ -27,6 +27,8 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CodeMark, FadeGroup, ScrollGlassHeader } from "@/components/ui/code-mark";
+import { NerdModeToggle } from "@/components/ui/nerd-toggle";
+import { useNerdMode } from "@/lib/nerd-mode";
 import { commands } from "@/lib/tauri";
 import { cn, formatBytes } from "@/lib/utils";
 import type {
@@ -78,7 +80,76 @@ const ISSUE_TYPE_LABELS: Record<string, string> = {
   unused_key: "Unused Key",
 };
 
+const ISSUE_TYPE_FRIENDLY_LABELS: Record<string, string> = {
+  all: "All Types",
+  broken_uninstall: "Broken App Remover",
+  broken_startup: "Missing Sign-In App",
+  dead_com: "Missing App Plugin",
+  invalid_shell_ext: "Broken Right-Click Menu",
+  invalid_dll: "Missing Shared File",
+  unused_key: "Empty App Folder",
+};
+
+const ISSUE_TYPE_FRIENDLY_DESCRIPTIONS: Record<string, string> = {
+  broken_uninstall: "This app entry no longer points to a working uninstaller.",
+  broken_startup: "Windows still tries to start a program whose file is missing.",
+  dead_com: "A background add-on links to a program file that is gone.",
+  invalid_shell_ext: "An old right-click menu add-on points to a deleted program.",
+  invalid_dll: "Windows references a shared component file that no longer exists.",
+  unused_key: "An empty settings folder left behind after removing a program.",
+};
+
 const SEVERITY_FILTERS: readonly SeverityFilter[] = ["all", "critical", "warning", "safe"];
+
+const SEVERITY_FRIENDLY_LABELS: Record<SeverityFilter, string> = {
+  all: "All",
+  safe: "Safe to clean",
+  warning: "Check first",
+  critical: "Important",
+};
+
+const HIVE_FRIENDLY_LABELS: Record<string, string> = {
+  HKCU: "Your Settings (HKCU)",
+  HKLM: "PC Settings (HKLM)",
+  HKCR: "File Links (HKCR)",
+  HKU: "All Users (HKU)",
+  HKCC: "Hardware (HKCC)",
+};
+
+const VALUE_TYPE_FRIENDLY_LABELS: Record<string, string> = {
+  REG_SZ: "Text",
+  REG_EXPAND_SZ: "Folder Path",
+  REG_DWORD: "Number (32-bit)",
+  REG_QWORD: "Large Number",
+  REG_MULTI_SZ: "Text List",
+  REG_BINARY: "Raw Data",
+};
+
+const SEARCH_MATCH_FRIENDLY_LABELS: Record<string, string> = {
+  key_name: "Folder name",
+  value_name: "Setting name",
+  value_data: "Setting value",
+};
+
+function getIssueTypeLabel(issueType: string, nerdMode: boolean): string {
+  if (nerdMode) return ISSUE_TYPE_LABELS[issueType] ?? issueType;
+  return ISSUE_TYPE_FRIENDLY_LABELS[issueType] ?? ISSUE_TYPE_LABELS[issueType] ?? issueType;
+}
+
+function getSeverityLabel(severity: SeverityFilter, nerdMode: boolean): string {
+  if (nerdMode) return severity;
+  return SEVERITY_FRIENDLY_LABELS[severity] ?? severity;
+}
+
+function getHiveLabel(hive: string, nerdMode: boolean): string {
+  if (nerdMode) return hive;
+  return HIVE_FRIENDLY_LABELS[hive.toUpperCase()] ?? hive;
+}
+
+function getValueTypeLabel(valueType: string, nerdMode: boolean): string {
+  if (nerdMode) return valueType;
+  return VALUE_TYPE_FRIENDLY_LABELS[valueType] ?? valueType;
+}
 
 const SEVERITY_STYLES: Record<RegistryIssue["severity"], string> = {
   safe: "text-success border-success/40 bg-success/10 shadow-color-success",
@@ -170,31 +241,42 @@ function initialEditableData(entry: RegistryValueEntry | null): string {
   return entry.data;
 }
 
-function validateRegistryValueData(valueType: string, data: string): string | null {
+function validateRegistryValueData(
+  valueType: string,
+  data: string,
+  nerdMode = true
+): string | null {
   const trimmed = data.trim();
+  const typeLabel = getValueTypeLabel(valueType, nerdMode);
   if (valueType === "REG_DWORD") {
     if (!/^(?:\d+|0x[0-9a-fA-F]+)$/.test(trimmed)) {
-      return "REG_DWORD must be a decimal (0–4294967295) or hex (0x...) integer.";
+      return nerdMode
+        ? "REG_DWORD must be a decimal (0–4294967295) or hex (0x...) integer."
+        : `${typeLabel} must be a whole number (0–4294967295) or hex (0x...) value.`;
     }
     try {
       const parsed = BigInt(trimmed);
       if (parsed < BigInt(0) || parsed > BigInt("0xffffffff")) {
-        return "REG_DWORD must be between 0 and 4294967295 (0xFFFFFFFF).";
+        return nerdMode
+          ? "REG_DWORD must be between 0 and 4294967295 (0xFFFFFFFF)."
+          : `${typeLabel} must be between 0 and 4294967295 (0xFFFFFFFF).`;
       }
     } catch {
-      return "Invalid REG_DWORD integer value.";
+      return `Invalid ${typeLabel} integer value.`;
     }
   } else if (valueType === "REG_QWORD") {
     if (!/^(?:\d+|0x[0-9a-fA-F]+)$/.test(trimmed)) {
-      return "REG_QWORD must be a decimal or hex (0x...) 64-bit unsigned integer.";
+      return nerdMode
+        ? "REG_QWORD must be a decimal or hex (0x...) 64-bit unsigned integer."
+        : `${typeLabel} must be a whole number or hex (0x...) value.`;
     }
     try {
       const parsed = BigInt(trimmed);
       if (parsed < BigInt(0) || parsed > BigInt("0xffffffffffffffff")) {
-        return "REG_QWORD must be between 0 and 18446744073709551615.";
+        return `${typeLabel} must be between 0 and 18446744073709551615.`;
       }
     } catch {
-      return "Invalid REG_QWORD integer value.";
+      return `Invalid ${typeLabel} integer value.`;
     }
   }
   return null;
@@ -261,6 +343,7 @@ function RegistryCleanerTab({
 }: {
   onInspectInEditor: (registryPath: string) => void;
 }) {
+  const { nerdMode } = useNerdMode();
   const queryClient = useQueryClient();
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [typeFilter, setTypeFilter] = useState<IssueTypeFilter>("all");
@@ -329,7 +412,7 @@ function RegistryCleanerTab({
       if (typeFilter !== "all" && issue.issue_type !== typeFilter) return false;
       if (severityFilter !== "all" && issue.severity !== severityFilter) return false;
       if (q) {
-        const hay = `${issue.registry_path} ${issue.explanation} ${issue.issue_type}`.toLowerCase();
+        const hay = `${issue.registry_path} ${issue.explanation} ${issue.issue_type} ${getIssueTypeLabel(issue.issue_type, false)}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -399,12 +482,19 @@ function RegistryCleanerTab({
     fixMutation.mutate({ ids: Array.from(selected), isDryRun: dryRun, targets });
   };
 
-  const kpiCards = [
-    { label: "Total Issues", value: counts.total, icon: Database },
-    { label: "Critical", value: counts.critical, icon: ShieldAlert },
-    { label: "Warning", value: counts.warning, icon: TriangleAlert },
-    { label: "Safe to Fix", value: counts.safe, icon: ShieldCheck },
-  ];
+  const kpiCards = nerdMode
+    ? [
+        { label: "Total Issues", value: counts.total, icon: Database },
+        { label: "Critical", value: counts.critical, icon: ShieldAlert },
+        { label: "Warning", value: counts.warning, icon: TriangleAlert },
+        { label: "Safe to Fix", value: counts.safe, icon: ShieldCheck },
+      ]
+    : [
+        { label: "Found Issues", value: counts.total, icon: Database },
+        { label: "Important", value: counts.critical, icon: ShieldAlert },
+        { label: "Check First", value: counts.warning, icon: TriangleAlert },
+        { label: "Safe to Clean", value: counts.safe, icon: ShieldCheck },
+      ];
 
   return (
     <div className="space-y-4">
@@ -437,7 +527,13 @@ function RegistryCleanerTab({
           className="shrink-0 self-start whitespace-nowrap sm:self-center"
         >
           <RefreshCw className={cn("h-4 w-4", scanMutation.isPending && "animate-spin")} />
-          {scanMutation.isPending ? "Scanning Registry…" : "Scan Registry"}
+          {nerdMode
+            ? scanMutation.isPending
+              ? "Scanning Registry…"
+              : "Scan Registry"
+            : scanMutation.isPending
+              ? "Scanning…"
+              : "Scan Settings"}
         </Button>
       </div>
 
@@ -459,7 +555,7 @@ function RegistryCleanerTab({
                   : "border-border/40 bg-background/60 text-muted-foreground hover:bg-primary/10 hover:text-primary"
               )}
             >
-              {ISSUE_TYPE_LABELS[t] ?? t}
+              {getIssueTypeLabel(t, nerdMode)}
             </button>
           ))}
         </div>
@@ -467,7 +563,7 @@ function RegistryCleanerTab({
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Severity:
+              {nerdMode ? "Severity:" : "Safety:"}
             </span>
             {SEVERITY_FILTERS.map((sev) => (
               <button
@@ -476,13 +572,14 @@ function RegistryCleanerTab({
                 onClick={() => setSeverityFilter(sev)}
                 aria-pressed={severityFilter === sev}
                 className={cn(
-                  "shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium capitalize transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  nerdMode && "capitalize",
                   severityFilter === sev
                     ? "border-primary/40 bg-primary/15 text-primary shadow-color-primary"
                     : "border-border/40 bg-background/60 text-muted-foreground hover:bg-primary/10 hover:text-primary"
                 )}
               >
-                {sev}
+                {getSeverityLabel(sev, nerdMode)}
               </button>
             ))}
           </div>
@@ -493,8 +590,8 @@ function RegistryCleanerTab({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter path or explanation…"
-              aria-label="Filter registry issues"
+              placeholder={nerdMode ? "Filter path or explanation…" : "Search issues or app names…"}
+              aria-label={nerdMode ? "Filter registry issues" : "Filter broken settings issues"}
               className="w-full rounded-lg border border-input bg-background/80 py-1.5 pl-8 pr-8 text-xs font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             {query && (
@@ -547,7 +644,7 @@ function RegistryCleanerTab({
                 onChange={(e) => setDryRun(e.target.checked)}
                 className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               />
-              <span>Dry-Run</span>
+              <span>{nerdMode ? "Dry-Run" : "Preview Only"}</span>
             </label>
 
             <Button
@@ -565,7 +662,9 @@ function RegistryCleanerTab({
               )}
             >
               <Wrench className="h-3.5 w-3.5" />
-              <span className="num-hero">Fix Selected ({selected.size})</span>
+              <span className="num-hero">
+                {nerdMode ? `Fix Selected (${selected.size})` : `Clean Selected (${selected.size})`}
+              </span>
             </Button>
           </div>
         </div>
@@ -591,9 +690,14 @@ function RegistryCleanerTab({
               />
               <span className="min-w-0">
                 {fixReport.dry_run
-                  ? "Dry-Run Simulation Complete:"
-                  : "Registry Cleanup Complete:"}{" "}
-                <span className="num-hero text-foreground">{fixReport.fixed}</span> fixed,{" "}
+                  ? nerdMode
+                    ? "Dry-Run Simulation Complete:"
+                    : "Preview Complete:"
+                  : nerdMode
+                    ? "Registry Cleanup Complete:"
+                    : "Settings Cleanup Complete:"}{" "}
+                <span className="num-hero text-foreground">{fixReport.fixed}</span>{" "}
+                {nerdMode ? "fixed" : "cleaned"},{" "}
                 <span className="num-hero text-foreground">{fixReport.failed.length}</span> failed
               </span>
             </div>
@@ -686,15 +790,27 @@ function RegistryCleanerTab({
 
       {!isLoading && !isError && issues.length === 0 && !scanMutation.isPending && (
         <div className="frost-panel rounded-xl py-10 text-center text-sm text-muted-foreground">
-          No registry issues cached yet. Click{" "}
-          <span className="font-medium text-foreground">Scan Registry</span> to audit broken
-          uninstallers, startup entries, COM registrations, shell extensions, and orphaned keys.
+          {nerdMode ? (
+            <>
+              No registry issues cached yet. Click{" "}
+              <span className="font-medium text-foreground">Scan Registry</span> to audit broken
+              uninstallers, startup entries, COM registrations, shell extensions, and orphaned keys.
+            </>
+          ) : (
+            <>
+              No broken settings cached yet. Click{" "}
+              <span className="font-medium text-foreground">Scan Settings</span> to check for
+              broken app removers, missing sign-in apps, broken add-ons, and leftover folders.
+            </>
+          )}
         </div>
       )}
 
       {!isLoading && issues.length > 0 && filtered.length === 0 && (
         <div className="frost-panel rounded-xl py-8 text-center text-sm text-muted-foreground">
-          No registry issues match the active filters.
+          {nerdMode
+            ? "No registry issues match the active filters."
+            : "No settings issues match your current filters."}
         </div>
       )}
 
@@ -703,6 +819,7 @@ function RegistryCleanerTab({
           const Icon = SEVERITY_ICON[issue.severity];
           const isChecked = selected.has(issue.id);
           const isFixedInReport = fixedTargetIds.has(issue.id);
+          const friendlyDescription = ISSUE_TYPE_FRIENDLY_DESCRIPTIONS[issue.issue_type];
           return (
             <div
               key={issue.id}
@@ -722,26 +839,45 @@ function RegistryCleanerTab({
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide text-primary shadow-color-primary">
-                      {ISSUE_TYPE_LABELS[issue.issue_type] ?? issue.issue_type}
+                      {getIssueTypeLabel(issue.issue_type, nerdMode)}
                     </span>
                     <span
                       className={cn(
-                        "shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide",
+                        "shrink-0 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-medium tracking-wide",
+                        nerdMode && "uppercase",
                         SEVERITY_STYLES[issue.severity]
                       )}
                     >
-                      {issue.severity}
+                      {getSeverityLabel(issue.severity, nerdMode)}
                     </span>
                     <span className="text-xs font-normal text-muted-foreground num-hero">
                       {issue.discovered_at}
                     </span>
                   </div>
-                  <div className="min-w-0">
-                    <CodeMark className={cn("font-medium", isFixedInReport && "strike-highlight")}>
-                      {issue.registry_path}
-                    </CodeMark>
-                  </div>
-                  <p className="text-xs font-normal text-muted-foreground">{issue.explanation}</p>
+                  {!nerdMode ? (
+                    <>
+                      {friendlyDescription && (
+                        <p className="text-xs font-medium text-foreground">{friendlyDescription}</p>
+                      )}
+                      <p className="text-xs font-normal text-muted-foreground">
+                        {issue.explanation}
+                      </p>
+                      <div className="min-w-0">
+                        <CodeMark className={cn("font-medium", isFixedInReport && "strike-highlight")}>
+                          {issue.registry_path}
+                        </CodeMark>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="min-w-0">
+                        <CodeMark className={cn("font-medium", isFixedInReport && "strike-highlight")}>
+                          {issue.registry_path}
+                        </CodeMark>
+                      </div>
+                      <p className="text-xs font-normal text-muted-foreground">{issue.explanation}</p>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -753,7 +889,7 @@ function RegistryCleanerTab({
                 onClick={() => onInspectInEditor(stripValueSuffix(issue.registry_path))}
               >
                 <BookMarked className="h-3.5 w-3.5" />
-                Inspect in Editor
+                {nerdMode ? "Inspect in Editor" : "Inspect in Browser"}
               </Button>
             </div>
           );
@@ -762,7 +898,15 @@ function RegistryCleanerTab({
 
       {confirmFixOpen && (
         <ModalFrame
-          title={dryRun ? "Confirm Dry-Run Registry Check" : "Confirm Registry Cleanup"}
+          title={
+            nerdMode
+              ? dryRun
+                ? "Confirm Dry-Run Registry Check"
+                : "Confirm Registry Cleanup"
+              : dryRun
+                ? "Preview Settings Cleanup"
+                : "Confirm Settings Cleanup"
+          }
           subtitle={`${selected.size} issue(s) selected`}
           onClose={() => {
             if (!fixMutation.isPending) {
@@ -774,12 +918,16 @@ function RegistryCleanerTab({
           <div className="space-y-4">
             <div className="rounded-lg border border-primary/30 bg-primary/10 p-3 text-xs shadow-color-primary">
               <p className="font-semibold text-foreground">
-                Automatic .reg Backups Enabled
+                {nerdMode ? "Automatic .reg Backups Enabled" : "Automatic Backups Enabled"}
               </p>
               <p className="mt-1 font-normal text-muted-foreground">
-                {dryRun
-                  ? "Dry-Run mode is enabled: Sentinel will simulate the cleanup without modifying the registry. Live fixes automatically export .reg backups before applying changes."
-                  : "Sentinel automatically creates .reg backup files for every affected key before modifying or removing broken registry entries."}
+                {nerdMode
+                  ? dryRun
+                    ? "Dry-Run mode is enabled: Sentinel will simulate the cleanup without modifying the registry. Live fixes automatically export .reg backups before applying changes."
+                    : "Sentinel automatically creates .reg backup files for every affected key before modifying or removing broken registry entries."
+                  : dryRun
+                    ? "Preview mode is enabled: Sentinel will show what can be cleaned without changing your PC. Real cleanups always save an automatic backup first."
+                    : "Sentinel automatically saves a restore backup file for every affected setting before cleaning broken entries."}
               </p>
             </div>
 
@@ -787,9 +935,20 @@ function RegistryCleanerTab({
               <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs shadow-color-warning">
                 <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
                 <span>
-                  Fix critical keys with care: your selection includes{" "}
-                  <strong className="num-hero">{selectedRiskCount}</strong> warning/critical item(s).
-                  Review <CodeMark>.reg</CodeMark> backups in the Safety Center if needed.
+                  {nerdMode ? (
+                    <>
+                      Fix critical keys with care: your selection includes{" "}
+                      <strong className="num-hero">{selectedRiskCount}</strong> warning/critical
+                      item(s). Review <CodeMark>.reg</CodeMark> backups in the Safety Center if
+                      needed.
+                    </>
+                  ) : (
+                    <>
+                      Review important items with care: your selection includes{" "}
+                      <strong className="num-hero">{selectedRiskCount}</strong> Check first or
+                      Important item(s). You can restore any backup from the Safety Center.
+                    </>
+                  )}
                 </span>
               </div>
             )}
@@ -844,6 +1003,7 @@ function ValueEditorModal({
   onClose: () => void;
   onSaved: (backup: RegistryBackupEntry | null, name: string) => void;
 }) {
+  const { nerdMode } = useNerdMode();
   const isEditing = initialValue !== null;
   const [name, setName] = useState(initialValue ? initialValue.name : "");
   const [valueType, setValueType] = useState(
@@ -869,7 +1029,7 @@ function ValueEditorModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const err = validateRegistryValueData(valueType, data);
+    const err = validateRegistryValueData(valueType, data, nerdMode);
     if (err) {
       setValidationError(err);
       return;
@@ -880,7 +1040,15 @@ function ValueEditorModal({
 
   return (
     <ModalFrame
-      title={isEditing ? "Edit Registry Value" : "New Registry Value"}
+      title={
+        nerdMode
+          ? isEditing
+            ? "Edit Registry Value"
+            : "New Registry Value"
+          : isEditing
+            ? "Edit Setting Value"
+            : "New Setting Value"
+      }
       subtitle={keyPath}
       subtitleIsCode
       onClose={() => {
@@ -914,11 +1082,14 @@ function ValueEditorModal({
               setValueType(e.target.value);
               setValidationError(null);
             }}
-            className="w-full rounded-lg border border-input bg-background px-3 py-2 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className={cn(
+              "w-full rounded-lg border border-input bg-background px-3 py-2 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              nerdMode && "font-mono"
+            )}
           >
             {typeOptions.map((t) => (
               <option key={t} value={t}>
-                {t}
+                {getValueTypeLabel(t, nerdMode)}
               </option>
             ))}
           </select>
@@ -956,7 +1127,8 @@ function ValueEditorModal({
           )}
           {valueType === "REG_MULTI_SZ" && (
             <p className="text-xs font-normal text-muted-foreground">
-              Enter one string per line for <CodeMark>REG_MULTI_SZ</CodeMark>.
+              Enter one string per line for{" "}
+              <CodeMark>{getValueTypeLabel("REG_MULTI_SZ", nerdMode)}</CodeMark>.
             </p>
           )}
         </div>
@@ -1140,6 +1312,7 @@ function RegistryExplorerTab({
   currentPath: string;
   onNavigate: (path: string) => void;
 }) {
+  const { nerdMode } = useNerdMode();
   const queryClient = useQueryClient();
   const [addressInput, setAddressInput] = useState(currentPath);
   const [searchQuery, setSearchQuery] = useState("");
@@ -1301,13 +1474,14 @@ function RegistryExplorerTab({
                 type="button"
                 onClick={() => onNavigate(segment.path)}
                 className={cn(
-                  "shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "shrink-0 whitespace-nowrap rounded-md px-2 py-0.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  (nerdMode || index > 0) && "font-mono",
                   index === breadcrumbs.length - 1
                     ? "bg-primary/15 font-semibold text-primary shadow-color-primary"
                     : "text-muted-foreground hover:bg-primary/10 hover:text-primary"
                 )}
               >
-                {segment.label}
+                {index === 0 ? getHiveLabel(segment.label, nerdMode) : segment.label}
               </button>
             </div>
           ))}
@@ -1337,7 +1511,7 @@ function RegistryExplorerTab({
               onClick={() => parentPath && onNavigate(parentPath)}
             >
               <ArrowUp className="h-3.5 w-3.5" />
-              Up Parent
+              {nerdMode ? "Up Parent" : "Up One Level"}
             </Button>
             <Button
               type="button"
@@ -1357,7 +1531,11 @@ function RegistryExplorerTab({
               disabled={exportBackupMutation.isPending}
             >
               <Download className="h-3.5 w-3.5" />
-              {exportBackupMutation.isPending ? "Exporting…" : "Export .reg Backup"}
+              {exportBackupMutation.isPending
+                ? "Exporting…"
+                : nerdMode
+                  ? "Export .reg Backup"
+                  : "Save Backup"}
             </Button>
             <Button
               type="button"
@@ -1367,7 +1545,7 @@ function RegistryExplorerTab({
               disabled={openRegeditMutation.isPending}
             >
               <ExternalLink className="h-3.5 w-3.5" />
-              Open in Regedit
+              {nerdMode ? "Open in Regedit" : "Open Windows Editor"}
             </Button>
           </div>
         </div>
@@ -1428,7 +1606,7 @@ function RegistryExplorerTab({
               <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
                 <Database className="h-3.5 w-3.5" />
               </span>
-              <span>Registry Hives</span>
+              <span>{nerdMode ? "Registry Hives" : "Settings Areas"}</span>
             </div>
 
             <div className="flex flex-wrap gap-1.5">
@@ -1439,13 +1617,14 @@ function RegistryExplorerTab({
                   onClick={() => onNavigate(hive)}
                   aria-pressed={activeHive.toUpperCase() === hive.toUpperCase()}
                   className={cn(
-                    "shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 font-mono text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    "shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    nerdMode && "font-mono",
                     activeHive.toUpperCase() === hive.toUpperCase()
                       ? "border-primary/40 bg-primary/15 text-primary shadow-color-primary"
                       : "border-border/40 bg-background/60 text-muted-foreground hover:bg-primary/10 hover:text-primary"
                   )}
                 >
-                  {hive}
+                  {getHiveLabel(hive, nerdMode)}
                 </button>
               ))}
             </div>
@@ -1453,16 +1632,20 @@ function RegistryExplorerTab({
             <div className="space-y-2 pt-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  Subkeys
+                  {nerdMode ? "Subkeys" : "Subfolders"}
                 </span>
                 <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs text-primary num-hero shadow-color-primary">
                   {browse?.subkeys.length ?? 0}
                 </span>
               </div>
               {isLoading ? (
-                <p className="py-4 text-xs text-muted-foreground">Loading subkeys…</p>
+                <p className="py-4 text-xs text-muted-foreground">
+                  {nerdMode ? "Loading subkeys…" : "Loading subfolders…"}
+                </p>
               ) : !browse || browse.subkeys.length === 0 ? (
-                <p className="py-4 text-xs text-muted-foreground">No subkeys under this key.</p>
+                <p className="py-4 text-xs text-muted-foreground">
+                  {nerdMode ? "No subkeys under this key." : "No subfolders inside this section."}
+                </p>
               ) : (
                 <ul className="max-h-72 space-y-1 overflow-y-auto overflow-x-hidden pr-1">
                   {browse.subkeys.map((subkey) => (
@@ -1485,7 +1668,7 @@ function RegistryExplorerTab({
           <div className="frost-panel space-y-3 rounded-xl p-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Search Registry
+                {nerdMode ? "Search Registry" : "Search Settings"}
               </span>
               {searchResults !== null && (
                 <button
@@ -1504,7 +1687,7 @@ function RegistryExplorerTab({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search keys or values…"
+                  placeholder={nerdMode ? "Search keys or values…" : "Search settings or values…"}
                   aria-label="Search registry under current path"
                   className="w-full rounded-lg border border-input bg-background/80 py-1.5 pl-8 pr-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 />
@@ -1517,10 +1700,14 @@ function RegistryExplorerTab({
             {searchResults !== null && (
               <div className="space-y-2 pt-1">
                 <p className="text-xs text-muted-foreground num-hero">
-                  {searchResults.length} hit(s) under current key
+                  {searchResults.length} {nerdMode ? "hit(s) under current key" : "match(es) found"}
                 </p>
                 {searchResults.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">No matching keys or values found.</p>
+                  <p className="text-xs text-muted-foreground">
+                    {nerdMode
+                      ? "No matching keys or values found."
+                      : "No matching settings or values found."}
+                  </p>
                 ) : (
                   <ul className="max-h-64 space-y-1.5 overflow-y-auto overflow-x-hidden pr-1">
                     {searchResults.map((hit, idx) => (
@@ -1532,7 +1719,9 @@ function RegistryExplorerTab({
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-xs font-medium uppercase text-primary shadow-color-primary">
-                              {hit.match_kind}
+                              {nerdMode
+                                ? hit.match_kind
+                                : SEARCH_MATCH_FRIENDLY_LABELS[hit.match_kind] ?? hit.match_kind}
                             </span>
                             {hit.value_name && (
                               <CodeMark className="max-w-full truncate">{hit.value_name}</CodeMark>
@@ -1565,14 +1754,17 @@ function RegistryExplorerTab({
               <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-semibold text-foreground">Protected System Key</p>
+                  <p className="font-semibold text-foreground">
+                    {nerdMode ? "Protected System Key" : "Protected Windows Setting"}
+                  </p>
                   <span className="shrink-0 whitespace-nowrap rounded-full border border-warning/40 bg-warning/15 px-2.5 py-0.5 text-xs font-semibold text-warning shadow-color-warning">
-                    Protected OS key — locked
+                    {nerdMode ? "Protected OS key — locked" : "Locked for safety"}
                   </span>
                 </div>
                 <p className="font-normal text-muted-foreground">
-                  This hive root or core Windows container is write-protected by Sentinel. Deleting
-                  the key or mutating its values is disabled to preserve OS stability.
+                  {nerdMode
+                    ? "This hive root or core Windows container is write-protected by Sentinel. Deleting the key or mutating its values is disabled to preserve OS stability."
+                    : "This core Windows area is write-protected by Sentinel so critical system settings cannot be accidentally changed or deleted."}
                 </p>
               </div>
             </div>
@@ -1586,7 +1778,7 @@ function RegistryExplorerTab({
                     <KeyRound className="h-3.5 w-3.5" />
                   </span>
                   <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                    Registry Values
+                    {nerdMode ? "Registry Values" : "Setting Values"}
                   </span>
                   <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs text-primary num-hero shadow-color-primary">
                     {browse?.values.length ?? 0}
@@ -1606,7 +1798,7 @@ function RegistryExplorerTab({
                   onClick={() => setCreatingValue(true)}
                 >
                   <Plus className="h-3.5 w-3.5" />
-                  New Value
+                  {nerdMode ? "New Value" : "New Setting"}
                 </Button>
                 <Button
                   type="button"
@@ -1616,7 +1808,7 @@ function RegistryExplorerTab({
                   onClick={() => setCreatingSubkey(true)}
                 >
                   <FolderPlus className="h-3.5 w-3.5" />
-                  New Subkey
+                  {nerdMode ? "New Subkey" : "New Folder"}
                 </Button>
                 <Button
                   type="button"
@@ -1629,14 +1821,14 @@ function RegistryExplorerTab({
                   }}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  Delete Key
+                  {nerdMode ? "Delete Key" : "Delete Folder"}
                 </Button>
               </div>
             </div>
 
             {isLoading && (
               <div className="flex h-40 items-center justify-center text-sm text-muted-foreground">
-                Reading registry key…
+                {nerdMode ? "Reading registry key…" : "Reading settings…"}
               </div>
             )}
 
@@ -1666,7 +1858,9 @@ function RegistryExplorerTab({
 
             {!isLoading && !isError && browse && browse.values.length === 0 && (
               <div className="py-10 text-center text-xs text-muted-foreground">
-                No values stored directly in this key.
+                {nerdMode
+                  ? "No values stored directly in this key."
+                  : "No settings stored directly in this folder."}
               </div>
             )}
 
@@ -1688,8 +1882,14 @@ function RegistryExplorerTab({
                         >
                           {displayName}
                         </CodeMark>
-                        <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 font-mono text-xs font-medium text-primary shadow-color-primary">
-                          {entry.value_type}
+                        <span
+                          title={nerdMode ? undefined : entry.value_type}
+                          className={cn(
+                            "shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary shadow-color-primary",
+                            nerdMode && "font-mono"
+                          )}
+                        >
+                          {getValueTypeLabel(entry.value_type, nerdMode)}
                         </span>
                       </div>
 
@@ -1805,6 +2005,7 @@ function RegistryExplorerTab({
 }
 
 export function Registry() {
+  const { nerdMode } = useNerdMode();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
   const pathParam = searchParams.get("path");
@@ -1843,55 +2044,74 @@ export function Registry() {
   return (
     <div className="min-w-0 space-y-5">
       <ScrollGlassHeader
-        title="Registry"
-        tag={activeTab === "issues" ? "Registry Cleaner" : "Hive Editor"}
+        title={nerdMode ? "Registry" : "Settings Repair"}
+        tag={
+          nerdMode
+            ? activeTab === "issues"
+              ? "Registry Cleaner"
+              : "Hive Editor"
+            : activeTab === "issues"
+              ? "Broken Settings Cleaner"
+              : "Settings Browser"
+        }
         description={
-          <>
-            Audit broken registry entries and inspect or edit hives with automatic{" "}
-            <CodeMark>.reg</CodeMark> backups.
-          </>
+          nerdMode ? (
+            <>
+              Audit broken registry entries and inspect or edit hives with automatic{" "}
+              <CodeMark>.reg</CodeMark> backups.
+            </>
+          ) : (
+            "Find and clean broken app shortcuts and leftover system settings safely with automatic backups."
+          )
         }
         urgentCopy={
-          activeTab === "issues"
-            ? "Fix critical keys — automatic .reg backups protect every cleanup"
-            : "Protected OS keys stay locked — manual edits export .reg backups automatically"
+          nerdMode
+            ? activeTab === "issues"
+              ? "Fix critical keys — automatic .reg backups protect every cleanup"
+              : "Protected OS keys stay locked — manual edits export .reg backups automatically"
+            : activeTab === "issues"
+              ? "Automatic backups protect every cleanup — safe items are ready to clean"
+              : "Core system settings stay locked — edits create automatic backups"
         }
         actions={
-          <div
-            role="tablist"
-            aria-label="Registry workspace view"
-            className="frost-panel inline-flex items-center gap-1 rounded-xl p-1"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "issues"}
-              onClick={() => switchTab("issues")}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                activeTab === "issues"
-                  ? "bg-primary/15 text-primary shadow-color-primary"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
+          <div className="flex flex-wrap items-center gap-2">
+            <NerdModeToggle />
+            <div
+              role="tablist"
+              aria-label={nerdMode ? "Registry workspace view" : "Settings repair view"}
+              className="frost-panel inline-flex items-center gap-1 rounded-xl p-1"
             >
-              <Play className="h-3.5 w-3.5" />
-              Registry Cleaner
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "editor"}
-              onClick={() => switchTab("editor")}
-              className={cn(
-                "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                activeTab === "editor"
-                  ? "bg-primary/15 text-primary shadow-color-primary"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <BookMarked className="h-3.5 w-3.5" />
-              Registry Explorer &amp; Editor
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "issues"}
+                onClick={() => switchTab("issues")}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  activeTab === "issues"
+                    ? "bg-primary/15 text-primary shadow-color-primary"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <Play className="h-3.5 w-3.5" />
+                {nerdMode ? "Registry Cleaner" : "Broken Settings Cleaner"}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "editor"}
+                onClick={() => switchTab("editor")}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  activeTab === "editor"
+                    ? "bg-primary/15 text-primary shadow-color-primary"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <BookMarked className="h-3.5 w-3.5" />
+                {nerdMode ? "Registry Explorer & Editor" : "Advanced Settings Browser"}
+              </button>
+            </div>
           </div>
         }
       />

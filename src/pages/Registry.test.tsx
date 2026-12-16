@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { setNerdMode } from "@/lib/nerd-mode";
 import { Registry } from "@/pages/Registry";
 import { commands } from "@/lib/tauri";
 import type {
@@ -106,6 +107,7 @@ function renderRegistry(initialEntry = "/registry") {
 describe("Registry page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setNerdMode(false);
     mockedCommands.getRegistryIssues.mockResolvedValue([]);
     mockedCommands.scanRegistryIssues.mockResolvedValue(SAMPLE_ISSUES);
     mockedCommands.listRegistryHives.mockResolvedValue(["HKCU", "HKLM", "HKCR", "HKU", "HKCC"]);
@@ -125,7 +127,120 @@ describe("Registry page", () => {
     mockedCommands.openRegeditAtPath.mockResolvedValue(undefined);
   });
 
+  it("defaults to Non-Technical Simple Mode and flips immediately to technical mode when For Nerds is toggled", async () => {
+    const allTypeIssues: RegistryIssue[] = [
+      ...SAMPLE_ISSUES,
+      {
+        id: 4,
+        issue_type: "invalid_shell_ext",
+        registry_path: "HKCR\\*\\shellex\\ContextMenuHandlers\\OldExt",
+        explanation: "Context menu handler points to missing DLL",
+        severity: "safe",
+        discovered_at: "2026-12-15 10:00:03",
+      },
+      {
+        id: 5,
+        issue_type: "invalid_dll",
+        registry_path: "HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\SharedDLLs",
+        explanation: "Shared DLL path no longer exists",
+        severity: "warning",
+        discovered_at: "2026-12-15 10:00:04",
+      },
+      {
+        id: 6,
+        issue_type: "unused_key",
+        registry_path: "HKCU\\Software\\OrphanedApp",
+        explanation: "Empty registry key left behind",
+        severity: "safe",
+        discovered_at: "2026-12-15 10:00:05",
+      },
+    ];
+    mockedCommands.getRegistryIssues.mockResolvedValue(allTypeIssues);
+    mockedCommands.browseRegistryKey.mockResolvedValue({
+      ...UNPROTECTED_BROWSE,
+      values: [
+        { name: "DisplayName", value_type: "REG_SZ", data: "Sentinel", raw_size: 16 },
+        { name: "InstallDir", value_type: "REG_EXPAND_SZ", data: "%LOCALAPPDATA%\\Sentinel", raw_size: 46 },
+        { name: "AutoCheck", value_type: "REG_DWORD", data: "1", raw_size: 4 },
+        { name: "QuotaBytes", value_type: "REG_QWORD", data: "1024", raw_size: 8 },
+        { name: "SearchPaths", value_type: "REG_MULTI_SZ", data: "C:\\A\nC:\\B", raw_size: 16 },
+        { name: "RawFlag", value_type: "REG_BINARY", data: "01 00", raw_size: 2 },
+      ],
+    });
+
+    renderRegistry("/registry");
+
+    // Default Non-Technical Mode header & tabs
+    expect(screen.getByRole("heading", { name: "Settings Repair" })).toBeInTheDocument();
+    expect(
+      screen.getByText(/Find and clean broken app shortcuts and leftover system settings safely with automatic backups/i)
+    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Broken Settings Cleaner/i })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    );
+    expect(screen.getByRole("tab", { name: /Advanced Settings Browser/i })).toBeInTheDocument();
+
+    const nerdSwitch = screen.getByRole("switch", { name: /For Nerds/i });
+    expect(nerdSwitch).toHaveAttribute("aria-checked", "false");
+
+    // Plain-English issue types, helper text, severity badges, and visible CodeMark paths
+    expect(await screen.findByText(/GhostUpdater/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Broken App Remover" })).toBeInTheDocument();
+    expect(screen.getByText("This app entry no longer points to a working uninstaller.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Missing Sign-In App" })).toBeInTheDocument();
+    expect(screen.getByText("Windows still tries to start a program whose file is missing.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Missing App Plugin" })).toBeInTheDocument();
+    expect(screen.getByText("A background add-on links to a program file that is gone.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Broken Right-Click Menu" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Missing Shared File" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Empty App Folder" })).toBeInTheDocument();
+    expect(screen.getAllByText("Safe to clean").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Check first").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Important").length).toBeGreaterThanOrEqual(2);
+
+    // Switch to Advanced Settings Browser in Non-Technical Mode
+    fireEvent.click(screen.getByRole("tab", { name: /Advanced Settings Browser/i }));
+    expect(await screen.findByText("DisplayName")).toBeInTheDocument();
+
+    // Friendly hive names & friendly value type labels
+    expect(
+      screen.getAllByRole("button", { name: "Your Settings (HKCU)" }).length
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("button", { name: "PC Settings (HKLM)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "File Links (HKCR)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "All Users (HKU)" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hardware (HKCC)" })).toBeInTheDocument();
+
+    expect(screen.getByText("Text")).toBeInTheDocument();
+    expect(screen.getByText("Folder Path")).toBeInTheDocument();
+    expect(screen.getByText("Number (32-bit)")).toBeInTheDocument();
+    expect(screen.getByText("Large Number")).toBeInTheDocument();
+    expect(screen.getByText("Text List")).toBeInTheDocument();
+    expect(screen.getByText("Raw Data")).toBeInTheDocument();
+
+    // Flip "For Nerds" ON -> immediate switch to technical labels
+    fireEvent.click(nerdSwitch);
+    expect(nerdSwitch).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("heading", { name: "Registry" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Registry Cleaner/i })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Registry Explorer & Editor/i })).toBeInTheDocument();
+    expect(screen.getByText("REG_SZ")).toBeInTheDocument();
+    expect(screen.getByText("REG_DWORD")).toBeInTheDocument();
+    expect(screen.getByText("REG_EXPAND_SZ")).toBeInTheDocument();
+    expect(screen.getByText("REG_QWORD")).toBeInTheDocument();
+    expect(screen.getByText("REG_MULTI_SZ")).toBeInTheDocument();
+    expect(screen.getByText("REG_BINARY")).toBeInTheDocument();
+
+    // Switch back to Registry Cleaner tab and verify technical issue labels
+    fireEvent.click(screen.getByRole("tab", { name: /Registry Cleaner/i }));
+    expect(screen.getByRole("button", { name: "Broken Uninstall" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Broken Startup" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Dead COM" })).toBeInTheDocument();
+  });
+
   it("scans, displays summary counts, filters issues, and executes a dry-run fix with .reg backup confirmation", async () => {
+    setNerdMode(true);
     const dryReport: RegistryCleanReport = {
       fixed: 1,
       failed: [],
@@ -188,6 +303,7 @@ describe("Registry page", () => {
   });
 
   it("handles live fix reports with failures and backup files", async () => {
+    setNerdMode(true);
     mockedCommands.getRegistryIssues.mockResolvedValue(SAMPLE_ISSUES);
     mockedCommands.fixRegistryIssues.mockResolvedValue({
       fixed: 2,
@@ -217,6 +333,7 @@ describe("Registry page", () => {
   });
 
   it("deep-links from Inspect in Editor stripping [Value: ...] suffix", async () => {
+    setNerdMode(true);
     mockedCommands.getRegistryIssues.mockResolvedValue(SAMPLE_ISSUES);
 
     renderRegistry("/registry");
@@ -237,6 +354,7 @@ describe("Registry page", () => {
   });
 
   it("automatically opens the editor tab focused on ?path= when supplied in URL", async () => {
+    setNerdMode(true);
     mockedCommands.browseRegistryKey.mockResolvedValue({
       ...UNPROTECTED_BROWSE,
       path: "HKLM\\SOFTWARE\\DemoApp",
@@ -256,6 +374,7 @@ describe("Registry page", () => {
   });
 
   it("enforces protected key guardrails when browse.is_protected is true", async () => {
+    setNerdMode(true);
     mockedCommands.browseRegistryKey.mockResolvedValue(PROTECTED_BROWSE);
 
     renderRegistry("/registry?path=HKLM%5CSYSTEM%5CCurrentControlSet%5CControl");
@@ -271,6 +390,7 @@ describe("Registry page", () => {
   });
 
   it("supports navigation via hives, subkeys, address bar, up parent, breadcrumbs, search, and backup/regedit actions", async () => {
+    setNerdMode(true);
     const hits: RegistrySearchHit[] = [
       {
         registry_path: "HKCU\\Software\\SentinelTest\\Profiles",
@@ -344,6 +464,7 @@ describe("Registry page", () => {
   });
 
   it("supports editing/creating values, creating subkeys, and deleting values/keys with .reg backup banners", async () => {
+    setNerdMode(true);
     const editBackup: RegistryBackupEntry = {
       id: 101,
       registry_path: "HKCU\\Software\\SentinelTest",
@@ -470,6 +591,7 @@ describe("Registry page", () => {
   });
 
   it("renders Frost Atlas design elements: num-hero KPIs, CodeMark paths, strike-highlight, SVH modals, and urgent copy", async () => {
+    setNerdMode(true);
     mockedCommands.getRegistryIssues.mockResolvedValue(SAMPLE_ISSUES);
     mockedCommands.fixRegistryIssues.mockResolvedValue({
       fixed: 1,
@@ -500,6 +622,7 @@ describe("Registry page", () => {
   });
 
   it("renders protected OS key urgency label and responsive value rows without horizontal table overflow", async () => {
+    setNerdMode(true);
     mockedCommands.browseRegistryKey.mockResolvedValue(PROTECTED_BROWSE);
 
     const { container } = renderRegistry("/registry?path=HKLM%5CSYSTEM%5CCurrentControlSet%5CControl");

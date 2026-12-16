@@ -23,6 +23,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CodeMark, FadeGroup, ScrollGlassHeader } from "@/components/ui/code-mark";
 import { AdvancedUninstallDialog } from "@/components/AdvancedUninstallDialog";
+import { NerdModeToggle } from "@/components/ui/nerd-toggle";
+import { useNerdMode } from "@/lib/nerd-mode";
 import { commands } from "@/lib/tauri";
 import { cn, formatBytes, formatBytesOrDash } from "@/lib/utils";
 import type { InstalledApp } from "@/types/system";
@@ -31,21 +33,22 @@ type SortKey = "name" | "install_size_bytes" | "publisher" | "install_date" | "s
 type CanonicalSource = "registry" | "msi" | "store" | "winget" | "portable";
 type SourceFilter = "all" | CanonicalSource;
 
-const SOURCE_FILTERS: Array<{ key: SourceFilter; label: string }> = [
-  { key: "all", label: "All" },
-  { key: "registry", label: "Registry" },
-  { key: "msi", label: "MSI" },
-  { key: "store", label: "Store" },
-  { key: "winget", label: "WinGet" },
-  { key: "portable", label: "Portable" },
-];
+const SOURCE_KEYS: SourceFilter[] = ["all", "registry", "msi", "store", "winget", "portable"];
 
-const SOURCE_LABELS: Record<CanonicalSource, string> = {
+const SOURCE_LABELS_NERD: Record<CanonicalSource, string> = {
   registry: "Registry",
   msi: "MSI",
   store: "Store",
   winget: "WinGet",
   portable: "Portable",
+};
+
+const SOURCE_LABELS_SIMPLE: Record<CanonicalSource, string> = {
+  registry: "Standard Apps",
+  msi: "Installer Packages",
+  store: "Microsoft Store",
+  winget: "App Installer",
+  portable: "Downloaded / Portable",
 };
 
 const SOURCE_BADGE_CLASS =
@@ -65,11 +68,16 @@ function isCanonicalSource(source: string): source is CanonicalSource {
   );
 }
 
-function getSourceDisplay(source: string): { label: string; className: string } {
+function getSourceFilterLabel(source: SourceFilter, nerdMode: boolean): string {
+  if (source === "all") return "All";
+  return nerdMode ? SOURCE_LABELS_NERD[source] : SOURCE_LABELS_SIMPLE[source];
+}
+
+function getSourceDisplay(source: string, nerdMode: boolean): { label: string; className: string } {
   const normalized = normalizeSource(source);
   if (isCanonicalSource(normalized)) {
     return {
-      label: SOURCE_LABELS[normalized],
+      label: nerdMode ? SOURCE_LABELS_NERD[normalized] : SOURCE_LABELS_SIMPLE[normalized],
       className: SOURCE_BADGE_CLASS,
     };
   }
@@ -141,7 +149,7 @@ function ActionButton({
   );
 }
 
-function AppRow({ app }: { app: InstalledApp }) {
+function AppRow({ app, nerdMode }: { app: InstalledApp; nerdMode: boolean }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [pendingAction, setPendingAction] = useState<string | null>(null);
@@ -149,11 +157,12 @@ function AppRow({ app }: { app: InstalledApp }) {
   const [showUninstallDialog, setShowUninstallDialog] = useState(false);
 
   const normalizedSource = normalizeSource(app.source);
-  const sourceBadge = getSourceDisplay(app.source);
+  const sourceBadge = getSourceDisplay(app.source, nerdMode);
   const targetPath = resolveTargetPath(app);
   const hasRegistryEntry = normalizedSource === "registry" || normalizedSource === "msi";
   const hasModifyPath = Boolean(app.modify_path?.trim());
   const registryPath = app.registry_path?.trim();
+  const showPathBlock = Boolean(app.install_path || app.executable_path || (nerdMode && registryPath));
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["installed-apps"] });
 
@@ -191,7 +200,7 @@ function AppRow({ app }: { app: InstalledApp }) {
                 </span>
                 {app.is_system_component && (
                   <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-md bg-warning/15 px-2 py-0.5 text-xs font-medium text-amber-800 shadow-color-warning dark:text-warning">
-                    System/Hidden
+                    {nerdMode ? "System/Hidden" : "Hidden Part"}
                   </span>
                 )}
               </div>
@@ -199,7 +208,7 @@ function AppRow({ app }: { app: InstalledApp }) {
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-normal text-muted-foreground">
                 <span className="truncate">{app.publisher ?? "Unknown publisher"}</span>
                 {app.version && <span className="tabular-nums">· {formatVersion(app.version)}</span>}
-                {app.architecture && <span>· {app.architecture}</span>}
+                {nerdMode && app.architecture && <span>· {app.architecture}</span>}
                 <span className="tabular-nums">
                   · {formatBytesOrDash(app.install_size_bytes)}
                 </span>
@@ -208,11 +217,11 @@ function AppRow({ app }: { app: InstalledApp }) {
                 )}
               </div>
 
-              {(app.install_path || app.executable_path || registryPath) && (
+              {showPathBlock && (
                 <div className="flex min-w-0 flex-col gap-1 pt-0.5">
                   {app.install_path && (
                     <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                      <span className="shrink-0 font-medium">Path</span>
+                      <span className="shrink-0 font-medium">{nerdMode ? "Path" : "Folder"}</span>
                       <CodeMark
                         title={app.install_path}
                         className="inline-block min-w-0 max-w-full truncate"
@@ -223,7 +232,7 @@ function AppRow({ app }: { app: InstalledApp }) {
                   )}
                   {app.executable_path && (
                     <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                      <span className="shrink-0 font-medium">Exe</span>
+                      <span className="shrink-0 font-medium">{nerdMode ? "Exe" : "App file"}</span>
                       <CodeMark
                         title={app.executable_path}
                         className="inline-block min-w-0 max-w-full truncate"
@@ -232,7 +241,7 @@ function AppRow({ app }: { app: InstalledApp }) {
                       </CodeMark>
                     </div>
                   )}
-                  {registryPath && (
+                  {nerdMode && registryPath && (
                     <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
                       <span className="shrink-0 font-medium">Reg</span>
                       <CodeMark
@@ -257,11 +266,15 @@ function AppRow({ app }: { app: InstalledApp }) {
           <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-1.5">
             <ActionButton
               icon={Compass}
-              label="Jump to Path"
+              label={nerdMode ? "Jump to Path" : "Open in Sentinel"}
               title={
                 targetPath
-                  ? `Jump to ${targetPath} in Explorer`
-                  : "No install or executable path available"
+                  ? nerdMode
+                    ? `Jump to ${targetPath} in Explorer`
+                    : `Open ${targetPath} in Sentinel`
+                  : nerdMode
+                    ? "No install or executable path available"
+                    : "No app folder available"
               }
               disabled={!targetPath}
               onClick={() => {
@@ -274,11 +287,15 @@ function AppRow({ app }: { app: InstalledApp }) {
             {hasRegistryEntry && (
               <ActionButton
                 icon={BookMarked}
-                label="Jump to Registry"
+                label={nerdMode ? "Jump to Registry" : "View Setting"}
                 title={
                   registryPath
-                    ? `Inspect ${registryPath} in Registry Editor`
-                    : "No registry path available"
+                    ? nerdMode
+                      ? `Inspect ${registryPath} in Registry Editor`
+                      : "View Windows setting details for this app"
+                    : nerdMode
+                      ? "No registry path available"
+                      : "No setting details available"
                 }
                 disabled={!registryPath}
                 onClick={() => {
@@ -341,6 +358,7 @@ function AppRow({ app }: { app: InstalledApp }) {
 }
 
 export function InstalledApps() {
+  const { nerdMode } = useNerdMode();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
@@ -466,18 +484,29 @@ export function InstalledApps() {
 
   const urgentSummary = useMemo(() => {
     if (scanMutation.isPending) {
-      return "Scanning Registry, MSI, Store, WinGet, and Portable targets now";
+      return nerdMode
+        ? "Scanning Registry, MSI, Store, WinGet, and Portable targets now"
+        : "Scanning installed apps, Microsoft Store, and portable programs now";
     }
     if (apps.length === 0) {
-      return "Scan required — audit installed software and leftover targets now";
+      return nerdMode
+        ? "Scan required — audit installed software and leftover targets now"
+        : "Scan required — find installed apps and cleanup targets now";
     }
     if (summary.systemCount > 0 && !showSystemComponents) {
-      return `${summary.systemCount} hidden system ${
-        summary.systemCount === 1 ? "component" : "components"
-      } isolated · ${formatBytes(summary.totalSizeBytes)} mapped`;
+      return nerdMode
+        ? `${summary.systemCount} hidden system ${
+            summary.systemCount === 1 ? "component" : "components"
+          } isolated · ${formatBytes(summary.totalSizeBytes)} mapped`
+        : `${summary.systemCount} hidden Windows ${
+            summary.systemCount === 1 ? "part" : "parts"
+          } hidden · ${formatBytes(summary.totalSizeBytes)} total`;
     }
-    return `${filtered.length} active targets · ${formatBytes(summary.totalSizeBytes)} mapped`;
+    return nerdMode
+      ? `${filtered.length} active targets · ${formatBytes(summary.totalSizeBytes)} mapped`
+      : `${filtered.length} apps shown · ${formatBytes(summary.totalSizeBytes)} total`;
   }, [
+    nerdMode,
     scanMutation.isPending,
     apps.length,
     summary.systemCount,
@@ -492,7 +521,9 @@ export function InstalledApps() {
         title="Installed Apps"
         tag={
           apps.length > 0 ? (
-            <span className="num-hero text-xs">{apps.length} Indexed</span>
+            <span className="num-hero text-xs">
+              {apps.length} {nerdMode ? "Indexed" : "Found"}
+            </span>
           ) : (
             "Scan Required"
           )
@@ -500,7 +531,7 @@ export function InstalledApps() {
         description={
           apps.length > 0 ? (
             <span className="num-hero font-normal text-muted-foreground">
-              {filtered.length} of {apps.length} discovered programs
+              {filtered.length} of {apps.length} {nerdMode ? "discovered programs" : "installed apps"}
             </span>
           ) : (
             "No scan has been run yet"
@@ -508,14 +539,17 @@ export function InstalledApps() {
         }
         urgentCopy={urgentSummary}
         actions={
-          <Button
-            onClick={() => scanMutation.mutate()}
-            disabled={scanMutation.isPending}
-            className="whitespace-nowrap shrink-0 shadow-color-primary"
-          >
-            <RefreshCw className={`h-4 w-4 ${scanMutation.isPending ? "animate-spin" : ""}`} />
-            {scanMutation.isPending ? "Scanning…" : "Scan"}
-          </Button>
+          <>
+            <NerdModeToggle />
+            <Button
+              onClick={() => scanMutation.mutate()}
+              disabled={scanMutation.isPending}
+              className="whitespace-nowrap shrink-0 shadow-color-primary"
+            >
+              <RefreshCw className={`h-4 w-4 ${scanMutation.isPending ? "animate-spin" : ""}`} />
+              {scanMutation.isPending ? "Scanning…" : "Scan"}
+            </Button>
+          </>
         }
       />
 
@@ -557,7 +591,9 @@ export function InstalledApps() {
           <Card className="frost-panel">
             <CardContent className="flex min-w-0 items-center justify-between gap-3 p-4">
               <div className="min-w-0">
-                <p className="text-xs font-medium text-muted-foreground">Hidden / System</p>
+                <p className="text-xs font-medium text-muted-foreground">
+                  {nerdMode ? "Hidden / System" : "Hidden Windows Parts"}
+                </p>
                 <p className="num-hero mt-1 text-2xl text-foreground">{summary.systemCount}</p>
                 <p className="text-xs font-normal text-muted-foreground">
                   {showSystemComponents ? "Included in list" : "Filtered by default"}
@@ -573,14 +609,15 @@ export function InstalledApps() {
             <CardContent className="flex min-w-0 items-center justify-between gap-3 p-4">
               <div className="min-w-0">
                 <p className="text-xs font-medium text-muted-foreground">
-                  Store / WinGet / Portable
+                  {nerdMode ? "Store / WinGet / Portable" : "Store / App Installer / Portable"}
                 </p>
                 <p className="num-hero mt-1 text-2xl text-foreground">
                   {summary.storeCount + summary.wingetCount + summary.portableCount}
                 </p>
                 <p className="num-hero truncate text-xs font-normal text-muted-foreground">
-                  Store {summary.storeCount} · WinGet {summary.wingetCount} · Portable{" "}
-                  {summary.portableCount}
+                  {nerdMode
+                    ? `Store ${summary.storeCount} · WinGet ${summary.wingetCount} · Portable ${summary.portableCount}`
+                    : `Microsoft Store ${summary.storeCount} · App Installer ${summary.wingetCount} · Portable ${summary.portableCount}`}
                 </p>
               </div>
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
@@ -596,8 +633,9 @@ export function InstalledApps() {
           aria-label="Filter apps by discovery source"
           className="flex min-w-0 flex-wrap items-center gap-2"
         >
-          {SOURCE_FILTERS.map(({ key, label }) => {
+          {SOURCE_KEYS.map((key) => {
             const active = sourceFilter === key;
+            const label = getSourceFilterLabel(key, nerdMode);
             return (
               <button
                 key={key}
@@ -673,7 +711,9 @@ export function InstalledApps() {
               onChange={(e) => setShowSystemComponents(e.target.checked)}
               className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
-            <span>Show hidden / system components</span>
+            <span>
+              {nerdMode ? "Show hidden / system components" : "Show hidden Windows parts"}
+            </span>
           </label>
         </div>
 
@@ -708,8 +748,10 @@ export function InstalledApps() {
         {!isLoading && apps.length === 0 && !scanMutation.isPending && (
           <Card className="frost-panel">
             <CardContent className="py-10 text-center text-sm text-muted-foreground">
-              No data yet. Click <span className="font-medium text-foreground">Scan</span> to discover
-              installed programs across Registry, MSI, Store, WinGet, and Portable locations.
+              No data yet. Click <span className="font-medium text-foreground">Scan</span> to discover{" "}
+              {nerdMode
+                ? "installed programs across Registry, MSI, Store, WinGet, and Portable locations."
+                : "installed apps across standard installers, Microsoft Store, App Installer, and portable folders."}
             </CardContent>
           </Card>
         )}
@@ -738,7 +780,7 @@ export function InstalledApps() {
 
         <div className="min-w-0 space-y-2.5">
           {filtered.map((app) => (
-            <AppRow key={app.id} app={app} />
+            <AppRow key={app.id} app={app} nerdMode={nerdMode} />
           ))}
         </div>
       </FadeGroup>
