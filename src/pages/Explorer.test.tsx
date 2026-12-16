@@ -478,7 +478,7 @@ describe("Explorer page", () => {
     expect(screen.getByText(/1 item selected/i)).toBeInTheDocument();
 
     // Toggle Permanent Delete & Dry-Run
-    fireEvent.click(screen.getByRole("button", { name: "Permanent Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: "Permanent" }));
     fireEvent.click(screen.getByLabelText("Dry-Run"));
 
     // Click Clean / Delete Selected -> opens confirmation modal first
@@ -643,7 +643,8 @@ describe("Explorer page", () => {
 
     expect(await screen.findByText("Unable to open path")).toBeInTheDocument();
     expect(screen.getByText("Access is denied")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Refresh" })).toHaveLength(1);
 
     fireEvent.click(screen.getByRole("tab", { name: /disk cleanup/i }));
     fireEvent.click(screen.getByRole("button", { name: /scan system junk & large files/i }));

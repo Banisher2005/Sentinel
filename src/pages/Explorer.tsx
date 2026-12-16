@@ -42,6 +42,11 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CodeMark, FadeGroup, ScrollGlassHeader } from "@/components/ui/code-mark";
+import {
+  AnimatedCounter,
+  ScrollReveal,
+  SpotlightBentoCard,
+} from "@/components/ui/motion-primitives";
 import { commands } from "@/lib/tauri";
 import { cn, formatBytes } from "@/lib/utils";
 import type {
@@ -546,45 +551,54 @@ function DriveCard({
     drive.total_bytes > 0 ? Math.min(100, Math.round((usedBytes / drive.total_bytes) * 100)) : 0;
 
   return (
-    <button
-      type="button"
-      onClick={() => onSelect(drive.mount_point)}
+    <SpotlightBentoCard
       className={cn(
-        "frost-panel w-full min-w-0 rounded-xl px-3 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        active
-          ? "border-primary/50 bg-primary/10 shadow-color-primary"
-          : "hover:bg-primary/8"
+        "p-0 transition-colors",
+        active && "border-primary/45 bg-primary/10 shadow-color-primary"
       )}
     >
-      <div className="flex min-w-0 items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
-            <HardDrive className="h-3.5 w-3.5" />
-          </span>
-          <div className="flex min-w-0 items-center gap-1.5">
-            <span className="truncate text-xs font-semibold text-foreground">
-              {drive.volume_name || "Local Disk"}
+      <button
+        type="button"
+        onClick={() => onSelect(drive.mount_point)}
+        className="w-full min-w-0 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span
+              className={cn(
+                "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border",
+                active
+                  ? "border-primary/35 bg-primary/15 text-primary"
+                  : "border-border/50 bg-muted/60 text-muted-foreground"
+              )}
+            >
+              <HardDrive className="h-3.5 w-3.5" />
             </span>
-            <CodeMark className="shrink-0">{drive.mount_point}</CodeMark>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate text-xs font-semibold text-foreground">
+                {drive.volume_name || "Local Disk"}
+              </span>
+              <CodeMark className="shrink-0">{drive.mount_point}</CodeMark>
+            </div>
           </div>
+          <span className="shrink-0 whitespace-nowrap rounded-md border border-border/50 bg-muted/60 px-1.5 py-0.5 font-mono text-xs font-medium text-muted-foreground">
+            {drive.file_system || (drive.is_removable ? "REM" : "NTFS")}
+          </span>
         </div>
-        <span className="shrink-0 whitespace-nowrap rounded-md bg-primary/10 px-1.5 py-0.5 font-mono text-xs font-medium text-primary">
-          {drive.file_system || (drive.is_removable ? "REM" : "NTFS")}
-        </span>
-      </div>
 
-      <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
-        <div
-          className="h-full rounded-full bg-primary shadow-color-primary transition-all"
-          style={{ width: `${usedPercent}%` }}
-        />
-      </div>
+        <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+          <div
+            className="h-full rounded-full bg-primary transition-all"
+            style={{ width: `${usedPercent}%` }}
+          />
+        </div>
 
-      <div className="num-hero mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <span className="truncate">{formatBytes(drive.available_bytes)} free</span>
-        <span className="shrink-0">{formatBytes(drive.total_bytes)}</span>
-      </div>
-    </button>
+        <div className="num-hero mt-1.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span className="truncate">{formatBytes(drive.available_bytes)} free</span>
+          <span className="shrink-0">{formatBytes(drive.total_bytes)}</span>
+        </div>
+      </button>
+    </SpotlightBentoCard>
   );
 }
 
@@ -633,7 +647,7 @@ function CleanupCategoryCard({
             onChange={onToggleCategory}
             className="mt-1 h-4 w-4 shrink-0 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
-          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-muted/60 text-muted-foreground">
             <Sparkles className="h-4 w-4" />
           </span>
           <div className="min-w-0 space-y-1">
@@ -711,7 +725,7 @@ function CleanupCategoryCard({
                     onChange={() => onToggleItem(item.path)}
                     className="h-4 w-4 shrink-0 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   />
-                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-muted/60 text-muted-foreground">
                     {item.is_dir ? (
                       <Folder className="h-4 w-4" />
                     ) : (
@@ -1466,10 +1480,10 @@ export function Explorer() {
               aria-selected={activeTab === "browse"}
               onClick={() => switchTab("browse")}
               className={cn(
-                "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 activeTab === "browse"
-                  ? "bg-primary text-primary-foreground shadow-color-primary"
-                  : "text-muted-foreground hover:bg-secondary/80 hover:text-foreground"
+                  ? "border-primary/40 bg-primary/15 text-primary shadow-color-primary"
+                  : "border-transparent text-muted-foreground hover:bg-secondary/80 hover:text-foreground"
               )}
             >
               <FolderSearch className="h-4 w-4 shrink-0" />
@@ -1481,10 +1495,10 @@ export function Explorer() {
               aria-selected={activeTab === "cleanup"}
               onClick={() => switchTab("cleanup")}
               className={cn(
-                "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3.5 py-2 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 activeTab === "cleanup"
-                  ? "bg-primary text-primary-foreground shadow-color-primary"
-                  : "text-muted-foreground hover:bg-secondary/80 hover:text-foreground"
+                  ? "border-primary/40 bg-primary/15 text-primary shadow-color-primary"
+                  : "border-transparent text-muted-foreground hover:bg-secondary/80 hover:text-foreground"
               )}
             >
               <Sparkles className="h-4 w-4 shrink-0" />
@@ -1500,88 +1514,99 @@ export function Explorer() {
           <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
             {/* Left Sidebar: Drives + Quick Access */}
             <aside className="min-w-0 space-y-4">
-              <div className="frost-panel min-w-0 space-y-3 rounded-xl p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    Drives
-                  </h2>
-                  {rootsQuery.isFetching && (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+              <ScrollReveal delay={0}>
+                <div className="frost-panel min-w-0 space-y-3 rounded-xl p-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Drives
+                    </h2>
+                    {rootsQuery.isFetching && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                    )}
+                  </div>
+
+                  {rootsQuery.isError && (
+                    <p className="flex items-center gap-1.5 text-xs text-destructive">
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      Failed to load drives
+                    </p>
                   )}
-                </div>
 
-                {rootsQuery.isError && (
-                  <p className="flex items-center gap-1.5 text-xs text-destructive">
-                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                    Failed to load drives
-                  </p>
-                )}
-
-                <div className="space-y-2">
-                  {(rootsQuery.data?.drives ?? []).map((drive) => (
-                    <DriveCard
-                      key={drive.mount_point}
-                      drive={drive}
-                      active={isPathUnderRoot(currentPath, drive.mount_point)}
-                      onSelect={(p) =>
-                        navigateToPath(p, { recordHistory: true, explicitHighlight: null })
-                      }
-                    />
-                  ))}
-                  {!rootsQuery.isLoading &&
-                    !rootsQuery.isError &&
-                    (rootsQuery.data?.drives.length ?? 0) === 0 && (
-                      <p className="text-xs text-muted-foreground">No mounted drives reported.</p>
-                    )}
-                </div>
-              </div>
-
-              <div className="frost-panel min-w-0 space-y-2.5 rounded-xl p-4">
-                <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Quick Access
-                </h2>
-                <div className="space-y-1.5">
-                  {(rootsQuery.data?.pins ?? []).map((pin) => {
-                    const PinIcon = getPinIcon(pin);
-                    const active = samePath(currentPath, pin.path);
-                    return (
-                      <button
-                        key={`${pin.kind}-${pin.path}`}
-                        type="button"
-                        aria-label={pin.label}
-                        title={pin.path}
-                        onClick={() =>
-                          navigateToPath(pin.path, {
-                            recordHistory: true,
-                            explicitHighlight: null,
-                          })
+                  <div className="space-y-2">
+                    {(rootsQuery.data?.drives ?? []).map((drive) => (
+                      <DriveCard
+                        key={drive.mount_point}
+                        drive={drive}
+                        active={isPathUnderRoot(currentPath, drive.mount_point)}
+                        onSelect={(p) =>
+                          navigateToPath(p, { recordHistory: true, explicitHighlight: null })
                         }
-                        className={cn(
-                          "flex w-full min-w-0 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                          active
-                            ? "bg-primary/12 font-medium text-primary shadow-color-primary"
-                            : "text-foreground/85 hover:bg-primary/8"
-                        )}
-                      >
-                        <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
-                          <PinIcon className="h-3.5 w-3.5" />
-                        </span>
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <span className="block truncate font-medium">{pin.label}</span>
-                          <CodeMark className="block max-w-full truncate text-muted-foreground">
-                            {pin.path}
-                          </CodeMark>
-                        </div>
-                      </button>
-                    );
-                  })}
-                  {!rootsQuery.isLoading &&
-                    !rootsQuery.isError &&
-                    (rootsQuery.data?.pins.length ?? 0) === 0 && (
-                      <p className="text-xs text-muted-foreground">No Quick Access pins.</p>
-                    )}
+                      />
+                    ))}
+                    {!rootsQuery.isLoading &&
+                      !rootsQuery.isError &&
+                      (rootsQuery.data?.drives.length ?? 0) === 0 && (
+                        <p className="text-xs text-muted-foreground">No mounted drives reported.</p>
+                      )}
+                  </div>
                 </div>
-              </div>
+              </ScrollReveal>
+
+              <ScrollReveal delay={0.05}>
+                <div className="frost-panel min-w-0 space-y-2.5 rounded-xl p-4">
+                  <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Quick Access
+                  </h2>
+                  <div className="space-y-1.5">
+                    {(rootsQuery.data?.pins ?? []).map((pin) => {
+                      const PinIcon = getPinIcon(pin);
+                      const active = samePath(currentPath, pin.path);
+                      return (
+                        <button
+                          key={`${pin.kind}-${pin.path}`}
+                          type="button"
+                          aria-label={pin.label}
+                          title={pin.path}
+                          onClick={() =>
+                            navigateToPath(pin.path, {
+                              recordHistory: true,
+                              explicitHighlight: null,
+                            })
+                          }
+                          className={cn(
+                            "flex w-full min-w-0 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            active
+                              ? "border border-primary/35 bg-primary/12 font-medium text-primary"
+                              : "text-foreground/85 hover:bg-muted/60"
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border",
+                              active
+                                ? "border-primary/35 bg-primary/15 text-primary"
+                                : "border-border/50 bg-muted/60 text-muted-foreground"
+                            )}
+                          >
+                            <PinIcon className="h-3.5 w-3.5" />
+                          </span>
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <span className="block truncate font-medium">{pin.label}</span>
+                            <CodeMark className="block max-w-full truncate text-muted-foreground">
+                              {pin.path}
+                            </CodeMark>
+                          </div>
+                        </button>
+                      );
+                    })}
+                    {!rootsQuery.isLoading &&
+                      !rootsQuery.isError &&
+                      (rootsQuery.data?.pins.length ?? 0) === 0 && (
+                        <p className="text-xs text-muted-foreground">No Quick Access pins.</p>
+                      )}
+                  </div>
+                </div>
+              </ScrollReveal>
             </aside>
 
             {/* Main File Explorer Area */}
@@ -1974,6 +1999,7 @@ export function Explorer() {
                       <button
                         type="button"
                         aria-pressed={browseRecycleBin}
+                        title="Move to Recycle Bin"
                         onClick={() => setBrowseRecycleBin(true)}
                         className={cn(
                           "shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -1982,11 +2008,12 @@ export function Explorer() {
                             : "text-muted-foreground hover:text-foreground"
                         )}
                       >
-                        Move to Recycle Bin
+                        Recycle
                       </button>
                       <button
                         type="button"
                         aria-pressed={!browseRecycleBin}
+                        title="Permanent Delete"
                         onClick={() => setBrowseRecycleBin(false)}
                         className={cn(
                           "shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -1995,7 +2022,7 @@ export function Explorer() {
                             : "text-muted-foreground hover:text-foreground"
                         )}
                       >
-                        Permanent Delete
+                        Permanent
                       </button>
                     </div>
 
@@ -2032,7 +2059,7 @@ export function Explorer() {
                     Loading directory…
                   </div>
                 ) : directoryQuery.isError ? (
-                  <div className="flex flex-col items-start gap-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-col items-start gap-2 py-3">
                     <div className="flex min-w-0 items-center gap-2.5 text-sm text-destructive">
                       <AlertCircle className="h-5 w-5 shrink-0" />
                       <div className="min-w-0 space-y-1">
@@ -2044,15 +2071,9 @@ export function Explorer() {
                         </CodeMark>
                       </div>
                     </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={handleRefresh}
-                      className="whitespace-nowrap shrink-0"
-                    >
-                      Retry
-                    </Button>
+                    <p className="text-xs text-muted-foreground">
+                      Check the path or use the Refresh button in the toolbar above to try again.
+                    </p>
                   </div>
                 ) : (
                   <>
@@ -2200,7 +2221,7 @@ export function Explorer() {
                                     onChange={() => toggleBrowsePath(entry.path)}
                                     className="h-4 w-4 shrink-0 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                   />
-                                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
+                                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-muted/60 text-muted-foreground">
                                     <EntryIcon className="h-4 w-4" />
                                   </span>
                                   <div className="min-w-0 flex-1">
@@ -2511,43 +2532,49 @@ export function Explorer() {
               cleanupCategories.length > 0 && (
                 <>
                   {/* Cleanup Metrics KPI Strip */}
-                  <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
-                    <div className="frost-panel min-w-0 rounded-xl p-4">
+                  <ScrollReveal delay={0.04} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
+                    <SpotlightBentoCard delay={0} className="min-w-0 p-4">
                       <p className="text-xs font-medium text-muted-foreground">
                         Total Reclaimable
                       </p>
                       <p className="num-hero mt-1 text-xl font-semibold text-primary">
-                        {formatBytes(cleanupSummary.totalReclaimable)}
+                        <AnimatedCounter
+                          value={cleanupSummary.totalReclaimable}
+                          format={formatBytes}
+                        />
                       </p>
                       <p className="num-hero mt-0.5 text-xs text-muted-foreground">
                         {cleanupCategories.length}{" "}
                         {cleanupCategories.length === 1 ? "category" : "categories"} scanned
                       </p>
-                    </div>
-                    <div className="frost-panel min-w-0 rounded-xl p-4">
+                    </SpotlightBentoCard>
+                    <SpotlightBentoCard delay={0.05} className="min-w-0 p-4">
                       <p className="text-xs font-medium text-muted-foreground">
                         Items Discovered
                       </p>
                       <p className="num-hero mt-1 text-xl font-semibold text-foreground">
-                        {cleanupSummary.totalItems}
+                        <AnimatedCounter value={cleanupSummary.totalItems} />
                       </p>
                       <p className="mt-0.5 text-xs text-muted-foreground">
                         Targets ready for review
                       </p>
-                    </div>
-                    <div className="frost-panel min-w-0 rounded-xl p-4">
+                    </SpotlightBentoCard>
+                    <SpotlightBentoCard delay={0.1} className="min-w-0 p-4">
                       <p className="text-xs font-medium text-muted-foreground">
                         Selected to Free
                       </p>
                       <p className="num-hero mt-1 text-xl font-semibold text-foreground">
-                        {formatBytes(cleanupSummary.selectedBytes)}
+                        <AnimatedCounter
+                          value={cleanupSummary.selectedBytes}
+                          format={formatBytes}
+                        />
                       </p>
                       <p className="num-hero mt-0.5 text-xs text-muted-foreground">
                         {selectedCleanupPaths.size}{" "}
                         {selectedCleanupPaths.size === 1 ? "target" : "targets"} selected
                       </p>
-                    </div>
-                  </div>
+                    </SpotlightBentoCard>
+                  </ScrollReveal>
 
                   <div className="space-y-3">
                     {cleanupCategories.map((cat) => (
@@ -2603,16 +2630,41 @@ export function Explorer() {
                       </span>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-4">
-                      <label className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs font-medium">
-                        <input
-                          type="checkbox"
-                          checked={cleanupRecycleBin}
-                          onChange={(e) => setCleanupRecycleBin(e.target.checked)}
-                          className="h-4 w-4 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        />
-                        <span>Move to Recycle Bin</span>
-                      </label>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div
+                        role="group"
+                        aria-label="Deletion method"
+                        className="inline-flex shrink-0 rounded-lg border border-input bg-background p-0.5 text-xs"
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={cleanupRecycleBin}
+                          title="Move to Recycle Bin"
+                          onClick={() => setCleanupRecycleBin(true)}
+                          className={cn(
+                            "shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            cleanupRecycleBin
+                              ? "bg-primary font-medium text-primary-foreground shadow-color-primary"
+                              : "text-muted-foreground hover:text-foreground"
+                          )}
+                        >
+                          Recycle
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={!cleanupRecycleBin}
+                          title="Permanent Delete"
+                          onClick={() => setCleanupRecycleBin(false)}
+                          className={cn(
+                            "shrink-0 whitespace-nowrap rounded-md px-2.5 py-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            !cleanupRecycleBin
+                              ? "bg-destructive font-medium text-destructive-foreground shadow-color-destructive"
+                              : "text-muted-foreground hover:text-foreground"
+                          )}
+                        >
+                          Permanent
+                        </button>
+                      </div>
 
                       <label className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs font-medium">
                         <input

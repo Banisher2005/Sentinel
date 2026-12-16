@@ -1,5 +1,5 @@
 import * as React from "react";
-import { motion, useScroll, useTransform } from "framer-motion";
+import { motion, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 export const ScrollContainerContext =
@@ -9,7 +9,12 @@ export type CodeMarkProps = React.HTMLAttributes<HTMLElement>;
 
 export const CodeMark = React.forwardRef<HTMLElement, CodeMarkProps>(
   ({ className, ...props }, ref) => (
-    <code ref={ref} className={cn("code-mark", className)} {...props} />
+    <code
+      ref={ref}
+      translate="no"
+      className={cn("code-mark", className)}
+      {...props}
+    />
   )
 );
 CodeMark.displayName = "CodeMark";
@@ -57,12 +62,12 @@ export function ScrollGlassHeader({
           <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             <motion.h1
               style={{ scale: titleScale }}
-              className="min-w-0 origin-left truncate text-xl font-semibold tracking-tight text-foreground sm:text-2xl"
+              className="min-w-0 origin-left truncate font-display text-xl font-semibold tracking-tight text-foreground sm:text-2xl"
             >
               {title}
             </motion.h1>
             {tag ? (
-              <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary shadow-color-primary">
+              <span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-full border border-primary/25 bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary shadow-color-primary">
                 {tag}
               </span>
             ) : null}
@@ -96,11 +101,20 @@ export interface FadeGroupProps {
 }
 
 export function FadeGroup({ children, className, delay = 0 }: FadeGroupProps) {
+  const prefersReduced = useReducedMotion();
+  const isJsdom =
+    typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent);
+  const skipAnimation = Boolean(prefersReduced) || isJsdom;
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 4 }}
+      initial={skipAnimation ? false : { opacity: 0, y: 4 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.16, delay, ease: [0.22, 1, 0.36, 1] }}
+      transition={
+        skipAnimation
+          ? { duration: 0 }
+          : { duration: 0.16, delay, ease: [0.22, 1, 0.36, 1] }
+      }
       className={cn("min-w-0", className)}
     >
       {children}

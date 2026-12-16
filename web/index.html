@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sentinel | Native Windows System Guard, Uninstaller &amp; Registry Repair</title>
+    <meta
+      name="description"
+      content="Sentinel is a native Rust &amp; Tauri v2 Windows utility unifying 5-source app discovery, safe leftover sweeping, disk explorer, registry repair, startup scoring, and automatic .reg backup recovery."
+    />
+    <meta name="color-scheme" content="dark" />
+    <meta name="robots" content="index, follow" />
+    <meta name="author" content="Abhinav (Banisher2005)" />
+    <meta name="theme-color" content="#08080c" />
+    <link rel="canonical" href="https://sentinel-win.vercel.app/" />
+
+    <meta property="og:site_name" content="Sentinel" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://sentinel-win.vercel.app/" />
+    <meta property="og:title" content="Sentinel | Native Windows System Guard, Uninstaller &amp; Registry Repair" />
+    <meta
+      property="og:description"
+      content="5-source app discovery, active-app-aware leftover cleaning, live Settings Repair with For Nerds toggle, and multi-layer Recycle Bin + .reg recovery."
+    />
+    <meta property="og:image" content="https://sentinel-win.vercel.app/assets/sentinel-icon.png" />
+    <meta property="og:image:alt" content="Sentinel native Windows system utility emblem" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Sentinel | Native Windows System Guard &amp; Uninstaller" />
+    <meta
+      name="twitter:description"
+      content="Clean apps, orphaned caches, and broken Windows settings safely with Recycle Bin routing, .reg backups, and System Restore integration."
+    />
+    <meta name="twitter:image" content="https://sentinel-win.vercel.app/assets/sentinel-icon.png" />
+
+    <link rel="icon" type="image/png" href="/assets/sentinel-icon.png" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <!-- 2px scroll-tied warm amber progress hairline -->
+    <div class="scroll-progress-bar" data-scroll-progress aria-hidden="true"></div>
+
+    <!-- Full-viewport WebGL obsidian velvet + amber aurora shader -->
+    <canvas id="bg-shader-canvas" aria-hidden="true"></canvas>
+
+    <!-- Studio Preloader (auto-removed on reveal or reduced motion) -->
+    <div id="sentinel-preloader" class="preloader" role="status" aria-live="polite" aria-label="Loading Sentinel showcase">
+      <div class="preloader-card">
+        <div class="preloader-top">
+          <div class="preloader-brand">
+            <img src="/assets/sentinel-icon.png" alt="" class="preloader-icon" width="34" height="34" />
+            <span class="preloader-wordmark">Sentinel</span>
+          </div>
+          <span class="preloader-pct mono" id="preloader-pct">00%</span>
+        </div>
+
+        <div class="preloader-eq-stage" aria-hidden="true">
+          <div class="preloader-eq" id="preloader-eq"></div>
+        </div>
+
+        <div class="preloader-progress-track" aria-hidden="true">
+          <div class="preloader-progress-fill" id="preloader-progress-fill"></div>
+        </div>
+
+        <div class="preloader-foot">
+          <span class="preloader-dot" aria-hidden="true"></span>
+          <p class="preloader-status mono" id="preloader-status">Warming WebGL shader</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top Floating Frosted Glass Navigation -->
+    <header class="site-header" data-topbar>
+      <div class="nav-pill-shell">
+        <a href="#top" class="brand-lockup" aria-label="Sentinel home">
+          <img src="/assets/sentinel-icon.png" alt="" class="brand-icon" width="26" height="26" />
+          <span class="brand-word">Sentinel</span>
+          <span class="version-pill mono" data-release-tag>v0.1.0</span>
+        </a>
+
+        <nav class="main-nav" aria-label="Primary navigation" data-main-nav>
+          <span class="nav-sliding-pill" data-nav-pill aria-hidden="true"></span>
+          <a href="#console" class="nav-link is-active" data-nav-target="console">Console</a>
+          <a href="#capabilities" class="nav-link" data-nav-target="capabilities">Modules</a>
+          <a href="#safety" class="nav-link" data-nav-target="safety">Safety</a>
+          <a href="#download" class="nav-link" data-nav-target="download">Downloads</a>
+        </nav>
+
+        <div class="header-actions">
+          <a
+            href="https://github.com/Banisher2005/Sentinel"
+            class="icon-btn nav-github-btn"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Sentinel on GitHub"
+            title="View source on GitHub"
+          >
+            <svg width="17" height="17" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path
+                fill-rule="evenodd"
+                d="M8 1.33A6.67 6.67 0 0 0 5.89 14.32c.33.06.45-.14.45-.32v-1.15c-1.86.4-2.25-.79-2.25-.79-.3-.77-.74-.98-.74-.98-.61-.41.04-.4.04-.4.67.05 1.03.69 1.03.69.6 1.02 1.56.73 1.94.56.06-.43.23-.73.43-.9-1.48-.17-3.04-.74-3.04-3.3 0-.73.26-1.32.69-1.79-.07-.17-.3-.85.07-1.77 0 0 .56-.18 1.83.68a6.38 6.38 0 0 1 3.34 0c1.27-.86 1.83-.68 1.83-.68.37.92.14 1.6.07 1.77.43.47.69 1.06.69 1.79 0 2.57-1.56 3.13-3.05 3.29.24.21.45.62.45 1.24v1.84c0 .18.12.39.46.32A6.67 6.67 0 0 0 8 1.33Z"
+              />
+            </svg>
+          </a>
+
+          <button
+            type="button"
+            class="mobile-menu-btn"
+            data-mobile-toggle
+            aria-expanded="false"
+            aria-controls="mobile-nav-drawer"
+            aria-label="Open navigation menu"
+          >
+            <svg width="19" height="19" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M3.5 6H16.5M3.5 10H16.5M3.5 14H16.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div id="mobile-nav-drawer" class="mobile-drawer" hidden>
+        <div class="mobile-drawer-inner">
+          <a href="#console" class="mobile-nav-link" data-mobile-link>Console</a>
+          <a href="#capabilities" class="mobile-nav-link" data-mobile-link>Modules</a>
+          <a href="#safety" class="mobile-nav-link" data-mobile-link>Safety</a>
+          <a href="#download" class="mobile-nav-link" data-mobile-link>Downloads</a>
+          <a
+            href="https://github.com/Banisher2005/Sentinel"
+            class="mobile-nav-link"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-mobile-link
+            >GitHub</a
+          >
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- Full 100svh Editorial Hero (Single Primary Download CTA) -->
+      <section class="hero-section">
+        <div class="container">
+          <div class="hero-stack">
+            <div class="hero-meta-pill hero-stagger-1">
+              <span class="meta-dot" aria-hidden="true"></span>
+              <span class="mono">Windows 10 / 11 · x64 · Rust + Tauri v2</span>
+            </div>
+
+            <h1 class="hero-title hero-stagger-2">
+              Keep Windows clean without breaking what works.
+            </h1>
+
+            <p class="hero-lead hero-stagger-3">
+              Sentinel unifies 5-source app discovery, active-app-aware leftover sweeping, disk analysis, and
+              plain-English registry repair behind Recycle Bin routing and automatic <code class="inline-code">.reg</code> recovery.
+            </p>
+
+            <div class="hero-actions hero-stagger-4">
+              <a
+                href="https://github.com/Banisher2005/Sentinel/releases/latest/download/Sentinel.exe"
+                class="btn btn-primary btn-hero-primary"
+                data-exe-link
+              >
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M8 2.5V10.5M8 10.5L4.75 7.25M8 10.5L11.25 7.25M2.75 13H13.25"
+                    stroke="currentColor"
+                    stroke-width="1.65"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <span data-hero-cta-label>Download Sentinel v0.1.0</span>
+              </a>
+
+              <a href="#console" class="btn btn-glass btn-hero-secondary">
+                <span>Inspect live console</span>
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M8 3V12.5M8 12.5L4.5 9M8 12.5L11.5 9"
+                    stroke="currentColor"
+                    stroke-width="1.55"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </a>
+            </div>
+
+            <dl class="hero-telemetry hero-stagger-4" aria-label="Sentinel technical highlights">
+              <div class="telemetry-item">
+                <dt>App Sources</dt>
+                <dd class="mono">Win32 · MSI · Store · WinGet · Portable</dd>
+              </div>
+              <div class="telemetry-item">
+                <dt>Safety Guardrails</dt>
+                <dd class="mono">SHFileOperationW · .reg Vault · Restore Points</dd>
+              </div>
+              <div class="telemetry-item">
+                <dt>Standalone Binary</dt>
+                <dd class="mono" data-exe-size-pill>5.8 MB · Zero Background Daemon</dd>
+              </div>
+            </dl>
+          </div>
+        </div>
+      </section>
+
+      <!-- Interactive Sentinel Desktop Console Preview -->
+      <section id="console" class="console-section" aria-label="Interactive Sentinel desktop console preview">
+        <div class="container">
+          <div class="section-header reveal-item">
+            <h2 class="section-heading">Inside the Sentinel Console</h2>
+            <p class="section-copy">
+              Switch workspaces below to inspect live System Guard telemetry, verify how active apps like Riot Client
+              stay shielded from leftover sweeps, and toggle <strong>For Nerds</strong> on Settings Repair.
+            </p>
+          </div>
+
+          <div class="console-toolbar reveal-item">
+            <div class="workspace-tabs" role="tablist" aria-label="Sentinel workspaces" data-workspace-tabs>
+              <span class="workspace-pill-indicator" data-workspace-pill aria-hidden="true"></span>
+              <button
+                type="button"
+                role="tab"
+                id="ws-tab-guard"
+                class="workspace-tab is-active"
+                aria-selected="true"
+                aria-controls="ws-panel-guard"
+                data-workspace="guard"
+              >
+                System Guard
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="ws-tab-leftovers"
+                class="workspace-tab"
+                aria-selected="false"
+                aria-controls="ws-panel-leftovers"
+                data-workspace="leftovers"
+              >
+                Leftovers &amp; Apps
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="ws-tab-repair"
+                class="workspace-tab"
+                aria-selected="false"
+                aria-controls="ws-panel-repair"
+                data-workspace="repair"
+              >
+                Settings Repair
+              </button>
+            </div>
+          </div>
+
+          <div class="console-shell spotlight-card reveal-item" data-spotlight-card>
+            <div class="console-window-bar">
+              <div class="window-identity">
+                <img src="/assets/sentinel-icon.png" alt="" width="20" height="20" class="window-icon" />
+                <span class="window-title">Sentinel</span>
+                <span class="window-sep" aria-hidden="true">/</span>
+                <span class="window-crumb mono" data-console-crumb>System Guard</span>
+              </div>
+
+              <div class="window-meta">
+                <span class="guardrail-chip">
+                  <span class="status-dot status-dot-safe" aria-hidden="true"></span>
+                  <span>Recycle Bin + .reg Vault Active</span>
+                </span>
+                <span class="window-build mono" data-release-tag>v0.1.0</span>
+              </div>
+            </div>
+
+            <div class="console-body">
+              <!-- Left Sidebar Preview (Non-duplicate status & active workspace readout) -->
+              <aside class="console-sidebar" aria-label="Console module summary">
+                <div class="sidebar-group">
+                  <span class="sidebar-label">Active Workspace</span>
+                  <div class="sidebar-active-box">
+                    <span class="sidebar-active-name" data-sidebar-ws-name>System Guard</span>
+                    <span class="sidebar-active-sub mono" data-sidebar-ws-sub>Telemetry &amp; Volumes</span>
+                  </div>
+                </div>
+
+                <div class="sidebar-group">
+                  <span class="sidebar-label">Protected Scope</span>
+                  <ul class="sidebar-guard-list mono">
+                    <li>C:\Windows\System32</li>
+                    <li>HKLM\SAM · Security</li>
+                    <li>Active Game Runtimes</li>
+                  </ul>
+                </div>
+
+                <div class="sidebar-foot mono">
+                  <span>SQLite · %APPDATA%\Sentinel</span>
+                </div>
+              </aside>
+
+              <!-- Workspace Viewport -->
+              <div class="console-stage">
+                <!-- WORKSPACE 1: SYSTEM GUARD -->
+                <div
+                  id="ws-panel-guard"
+                  class="workspace-pane is-active"
+                  role="tabpanel"
+                  aria-labelledby="ws-tab-guard"
+                  data-pane="guard"
+                >
+                  <div class="pane-head">
+                    <div>
+                      <h3 class="pane-title">System Health Overview</h3>
+                      <p class="pane-sub" data-guard-scan-status>Live telemetry via sysinfo · Last scan 2026-12-16 21:42</p>
+                    </div>
+                    <button type="button" class="console-action-btn" data-run-hygiene>
+                      Run Quick Hygiene Check
+                    </button>
+                  </div>
+
+                  <div class="guard-grid">
+                    <!-- Health Score Ring Card -->
+                    <div class="guard-score-card">
+                      <div class="score-ring-wrap">
+                        <svg class="score-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
+                          <circle cx="60" cy="60" r="50" class="score-ring-track" />
+                          <circle cx="60" cy="60" r="50" class="score-ring-fill" data-score-circle />
+                        </svg>
+                        <div class="score-ring-center">
+                          <span class="score-ring-num mono" data-health-score>88</span>
+                          <span class="score-ring-label">Health</span>
+                        </div>
+                      </div>
+
+                      <div class="score-breakdown">
+                        <div class="score-badge-row">
+                          <span class="status-pill status-pill-safe" data-health-tone>Optimal</span>
+                          <span class="mono muted-xs">Composite Index</span>
+                        </div>
+                        <div class="breakdown-bars">
+                          <div class="breakdown-row">
+                            <span>Storage</span>
+                            <span class="mono" data-metric-storage>86%</span>
+                          </div>
+                          <div class="bar-track"><div class="bar-fill bar-fill-86" data-bar-storage></div></div>
+
+                          <div class="breakdown-row">
+                            <span>Memory</span>
+                            <span class="mono" data-metric-memory>84%</span>
+                          </div>
+                          <div class="bar-track"><div class="bar-fill bar-fill-84" data-bar-memory></div></div>
+
+                          <div class="breakdown-row">
+                            <span>Startup Load</span>
+                            <span class="mono" data-metric-startup>82%</span>
+                          </div>
+                          <div class="bar-track"><div class="bar-fill bar-fill-82" data-bar-startup></div></div>
+
+                          <div class="breakdown-row">
+                            <span>System Hygiene</span>
+                            <span class="mono" data-metric-hygiene>94%</span>
+                          </div>
+                          <div class="bar-track"><div class="bar-fill bar-fill-94" data-bar-hygiene></div></div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Live Inventory & Disk Usage Bars -->
+                    <div class="guard-telemetry-col">
+                      <div class="inventory-row">
+                        <div class="inventory-tile">
+                          <span class="tile-label">Processor</span>
+                          <span class="tile-val mono">Ryzen 7 · 16 Threads</span>
+                          <span class="tile-sub mono" data-cpu-load>Load 14% · 3.9 GHz</span>
+                        </div>
+                        <div class="inventory-tile">
+                          <span class="tile-label">Memory</span>
+                          <span class="tile-val mono">11.4 / 32.0 GB</span>
+                          <span class="tile-sub mono">35% Committed · Swap 1.2 GB</span>
+                        </div>
+                      </div>
+
+                      <div class="volumes-card">
+                        <div class="volumes-head">
+                          <span class="tile-label">Volume Telemetry</span>
+                          <span class="mono muted-xs">NTFS · TRIM Active</span>
+                        </div>
+
+                        <div class="volume-item">
+                          <div class="volume-row">
+                            <span class="mono volume-name">C:\ Windows NVMe</span>
+                            <span class="mono volume-cap">312 / 931 GB (34%)</span>
+                          </div>
+                          <div class="bar-track"><div class="bar-fill bar-fill-34"></div></div>
+                        </div>
+
+                        <div class="volume-item">
+                          <div class="volume-row">
+                            <span class="mono volume-name">D:\ Games &amp; Projects</span>
+                            <span class="mono volume-cap">1.18 / 1.86 TB (63%)</span>
+                          </div>
+                          <div class="bar-track"><div class="bar-fill bar-fill-63"></div></div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- WORKSPACE 2: LEFTOVERS & APPS -->
+                <div
+                  id="ws-panel-leftovers"
+                  class="workspace-pane"
+                  role="tabpanel"
+                  aria-labelledby="ws-tab-leftovers"
+                  data-pane="leftovers"
+                  hidden
+                >
+                  <div class="pane-head">
+                    <div>
+                      <h3 class="pane-title">Leftovers &amp; Active App Protection</h3>
+                      <p class="pane-sub">
+                        Cross-checks Win32, MSI, Store, WinGet, and Portable footprints before flagging any folder.
+                      </p>
+                    </div>
+                    <button type="button" class="console-action-btn" data-sweep-preview>
+                      Simulate Recycle Bin Sweep
+                    </button>
+                  </div>
+
+                  <div class="leftover-summary-bar">
+                    <div class="summary-stat">
+                      <span class="tile-label">Selected to Recycle</span>
+                      <span class="mono summary-num" data-reclaim-total>2.84 GB</span>
+                    </div>
+                    <div class="summary-stat">
+                      <span class="tile-label">Active App Shield</span>
+                      <span class="mono summary-safe">1 Verified Active (Locked)</span>
+                    </div>
+                    <span class="sweep-feedback mono" data-sweep-feedback aria-live="polite">
+                      Dry-Run ready · SHFileOperationW (FOF_ALLOWUNDO)
+                    </span>
+                  </div>
+
+                  <div class="leftover-list" role="list">
+                    <!-- Protected Active App: Riot Client -->
+                    <div class="leftover-row is-protected" role="listitem">
+                      <div class="leftover-check-wrap">
+                        <input
+                          type="checkbox"
+                          class="leftover-check"
+                          disabled
+                          aria-label="Riot Client is protected and cannot be swept"
+                        />
+                      </div>
+                      <div class="leftover-main">
+                        <div class="leftover-title-line">
+                          <span class="leftover-name">Riot Client</span>
+                          <span class="status-pill status-pill-safe">Safe / Active</span>
+                          <span class="source-pill mono">Portable + Registry</span>
+                        </div>
+                        <div class="leftover-path mono">C:\Riot Games\Riot Client\RiotClientServices.exe</div>
+                        <p class="leftover-note">
+                          Verified installed executable and active Vanguard/Riot metadata — shielded from orphan cleanup.
+                        </p>
+                      </div>
+                      <div class="leftover-size mono">482 MB</div>
+                    </div>
+
+                    <!-- Orphaned Cache 1 -->
+                    <label class="leftover-row" role="listitem">
+                      <span class="leftover-check-wrap">
+                        <input
+                          type="checkbox"
+                          class="leftover-check"
+                          checked
+                          data-leftover-mb="1640"
+                        />
+                      </span>
+                      <span class="leftover-main">
+                        <span class="leftover-title-line">
+                          <span class="leftover-name">Orphaned Unreal Shader &amp; Crash Temp</span>
+                          <span class="status-pill status-pill-amber">Safe to clean</span>
+                          <span class="source-pill mono">Temp Cache</span>
+                        </span>
+                        <span class="leftover-path mono">%LOCALAPPDATA%\Temp\UnrealCrashDump_2025</span>
+                      </span>
+                      <span class="leftover-size mono">1.64 GB</span>
+                    </label>
+
+                    <!-- Orphaned Cache 2 -->
+                    <label class="leftover-row" role="listitem">
+                      <span class="leftover-check-wrap">
+                        <input
+                          type="checkbox"
+                          class="leftover-check"
+                          checked
+                          data-leftover-mb="920"
+                        />
+                      </span>
+                      <span class="leftover-main">
+                        <span class="leftover-title-line">
+                          <span class="leftover-name">Stale Adobe Reader Update Payload</span>
+                          <span class="status-pill status-pill-amber">Safe to clean</span>
+                          <span class="source-pill mono">Unmatched AppData</span>
+                        </span>
+                        <span class="leftover-path mono">%APPDATA%\Adobe\AcroTemp_Installer_Cache</span>
+                      </span>
+                      <span class="leftover-size mono">920 MB</span>
+                    </label>
+
+                    <!-- Orphaned Cache 3 -->
+                    <label class="leftover-row" role="listitem">
+                      <span class="leftover-check-wrap">
+                        <input
+                          type="checkbox"
+                          class="leftover-check"
+                          checked
+                          data-leftover-mb="348"
+                        />
+                      </span>
+                      <span class="leftover-main">
+                        <span class="leftover-title-line">
+                          <span class="leftover-name">Dead Installer Extraction Folder</span>
+                          <span class="status-pill status-pill-amber">Safe to clean</span>
+                          <span class="source-pill mono">%TEMP%</span>
+                        </span>
+                        <span class="leftover-path mono">C:\Users\tanu\AppData\Local\Temp\nsu48F2.tmp</span>
+                      </span>
+                      <span class="leftover-size mono">348 MB</span>
+                    </label>
+                  </div>
+                </div>
+
+                <!-- WORKSPACE 3: SETTINGS REPAIR + LIVE FOR NERDS TOGGLE -->
+                <div
+                  id="ws-panel-repair"
+                  class="workspace-pane"
+                  role="tabpanel"
+                  aria-labelledby="ws-tab-repair"
+                  data-pane="repair"
+                  hidden
+                >
+                  <div class="pane-head">
+                    <div>
+                      <h3 class="pane-title" data-repair-heading>Windows Settings Repair</h3>
+                      <p class="pane-sub" data-repair-sub>
+                        Plain-English descriptions by default. Toggle For Nerds for raw registry hives and value types.
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      class="nerd-switch"
+                      role="switch"
+                      aria-checked="false"
+                      data-nerd-toggle
+                    >
+                      <span class="nerd-switch-dot" aria-hidden="true"></span>
+                      <span>For Nerds</span>
+                      <span class="nerd-switch-badge mono" data-nerd-state>OFF</span>
+                    </button>
+                  </div>
+
+                  <div class="repair-guardrail-banner">
+                    <span class="status-pill status-pill-safe" data-repair-backup-badge>Backup Ready</span>
+                    <span class="repair-guardrail-text" data-repair-guardrail>
+                      Back up Windows settings automatically before Sentinel makes any changes.
+                    </span>
+                  </div>
+
+                  <div class="repair-list" role="list">
+                    <div class="repair-row" role="listitem">
+                      <div class="repair-top">
+                        <div class="repair-badges">
+                          <span class="repair-type-pill" data-nerd-label="Broken Uninstall" data-simple-label="Broken App Remover">
+                            Broken App Remover
+                          </span>
+                          <span
+                            class="status-pill status-pill-amber mono"
+                            data-nerd-label="REG_SZ"
+                            data-simple-label="Safe to clean"
+                          >
+                            Safe to clean
+                          </span>
+                        </div>
+                        <span class="repair-hive mono" data-nerd-label="HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\LegacyZip_is1" data-simple-label="PC Settings › LegacyZip_is1">
+                          PC Settings › LegacyZip_is1
+                        </span>
+                      </div>
+                      <p
+                        class="repair-desc"
+                        data-nerd-label="UninstallString (REG_SZ) points to missing C:\Program Files\LegacyZip\unins000.exe"
+                        data-simple-label="This app entry no longer points to a working uninstaller."
+                      >
+                        This app entry no longer points to a working uninstaller.
+                      </p>
+                    </div>
+
+                    <div class="repair-row" role="listitem">
+                      <div class="repair-top">
+                        <div class="repair-badges">
+                          <span class="repair-type-pill" data-nerd-label="Broken Startup" data-simple-label="Missing Sign-In App">
+                            Missing Sign-In App
+                          </span>
+                          <span
+                            class="status-pill status-pill-amber mono"
+                            data-nerd-label="REG_EXPAND_SZ"
+                            data-simple-label="Safe to clean"
+                          >
+                            Safe to clean
+                          </span>
+                        </div>
+                        <span class="repair-hive mono" data-nerd-label="HKCU\Software\Microsoft\Windows\CurrentVersion\Run [OldUpdater]" data-simple-label="Your Settings › Sign-In Apps › OldUpdater">
+                          Your Settings › Sign-In Apps › OldUpdater
+                        </span>
+                      </div>
+                      <p
+                        class="repair-desc"
+                        data-nerd-label="Run value target %LOCALAPPDATA%\OldUpdater\agent.exe returned ERROR_FILE_NOT_FOUND."
+                        data-simple-label="Windows still tries to start a program whose file is missing."
+                      >
+                        Windows still tries to start a program whose file is missing.
+                      </p>
+                    </div>
+
+                    <div class="repair-row" role="listitem">
+                      <div class="repair-top">
+                        <div class="repair-badges">
+                          <span class="repair-type-pill" data-nerd-label="Invalid Shell Ext" data-simple-label="Broken Right-Click Menu">
+                            Broken Right-Click Menu
+                          </span>
+                          <span
+                            class="status-pill status-pill-muted mono"
+                            data-nerd-label="REG_DWORD"
+                            data-simple-label="Check first"
+                          >
+                            Check first
+                          </span>
+                        </div>
+                        <span class="repair-hive mono" data-nerd-label="HKCR\*\shellex\ContextMenuHandlers\LegacyArchiveMenu" data-simple-label="File Links › Right-Click Menu › LegacyArchiveMenu">
+                          File Links › Right-Click Menu › LegacyArchiveMenu
+                        </span>
+                      </div>
+                      <p
+                        class="repair-desc"
+                        data-nerd-label="InprocServer32 CLSID {9F21A...} references unloaded shell32 extension DLL."
+                        data-simple-label="An old right-click menu add-on points to a deleted program."
+                      >
+                        An old right-click menu add-on points to a deleted program.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 21st.dev Mouse-Tracking Spotlight Bento Grid (Zero Cluttered Card Buttons) -->
+      <section id="capabilities" class="bento-section" aria-label="Core Sentinel modules">
+        <div class="container">
+          <div class="section-header reveal-item">
+            <h2 class="section-heading">Six utilities built into one native binary</h2>
+            <p class="section-copy">
+              Written in Rust with Tauri v2 and local SQLite state. No telemetry daemons, no Electron bloat, and no
+              hidden paywalls.
+            </p>
+          </div>
+
+          <div class="bento-grid">
+            <article class="bento-card bento-span-2 spotlight-card reveal-item" data-spotlight-card>
+              <div class="bento-tag mono">01 · App Discovery &amp; Uninstaller</div>
+              <h3>Finds apps Windows Settings hides</h3>
+              <p>
+                Scans 5 distinct sources: Win32 Registry (<code class="inline-code">HKLM</code>, <code class="inline-code">WOW6432Node</code>, <code class="inline-code">HKCU</code>),
+                MSI installers, Microsoft Store AppX packages, WinGet, and standalone Portable executables in Downloads or AppData.
+              </p>
+              <div class="bento-meta mono">Normal · Silent · Force · Post-Uninstall Orphan Sweep</div>
+            </article>
+
+            <article class="bento-card spotlight-card reveal-item" data-spotlight-card>
+              <div class="bento-tag mono">02 · Built-in Explorer</div>
+              <h3>Analyze folders without leaving the app</h3>
+              <p>
+                Navigate drives with proportional size bars, parallel folder sizing, and instant
+                <strong>Jump to Path</strong> deep links from any installed app or leftover hit.
+              </p>
+              <div class="bento-meta mono">Chrome · Edge · npm · .cargo · pip · Large Files</div>
+            </article>
+
+            <article class="bento-card spotlight-card reveal-item" data-spotlight-card>
+              <div class="bento-tag mono">03 · Leftover Engine</div>
+              <h3>Sweeps orphans, shields live games</h3>
+              <p>
+                Audits <code class="inline-code">AppData</code>, <code class="inline-code">ProgramData</code>, <code class="inline-code">%TEMP%</code>,
+                broken <code class="inline-code">.lnk</code> shortcuts, and stale services while locking active installations like Riot Client.
+              </p>
+              <div class="bento-meta mono">WScript.Shell Validation · Targeted App Sweep</div>
+            </article>
+
+            <article class="bento-card spotlight-card reveal-item" data-spotlight-card>
+              <div class="bento-tag mono">04 · Registry &amp; Settings</div>
+              <h3>Simple English or full hive paths</h3>
+              <p>
+                Switch live between beginner-friendly labels and raw <code class="inline-code">HKCU</code> / <code class="inline-code">HKLM</code> /
+                <code class="inline-code">HKCR</code> inspection with pure-Rust UTF-16LE <code class="inline-code">.reg</code> exports.
+              </p>
+              <div class="bento-meta mono">REG_SZ · REG_EXPAND_SZ · REG_DWORD · REG_QWORD</div>
+            </article>
+
+            <article class="bento-card spotlight-card reveal-item" data-spotlight-card>
+              <div class="bento-tag mono">05 · Startup Manager</div>
+              <h3>Heuristic 1–100 boot impact scoring</h3>
+              <p>
+                Inspects Registry Run/RunOnce keys, Startup folders, Scheduled Tasks, and third-party auto-start services
+                with one-click enable or disable.
+              </p>
+              <div class="bento-meta mono">Run Keys · Logon Tasks · Non-MS Services</div>
+            </article>
+
+            <article class="bento-card bento-span-2 spotlight-card reveal-item" data-spotlight-card>
+              <div class="bento-tag mono">06 · Rust + DWM Acrylic</div>
+              <h3>Native Windows performance on a 5.8 MB footprint</h3>
+              <p>
+                Heavy filesystem and registry walks run inside <code class="inline-code">tokio::task::spawn_blocking</code>
+                backed by an <code class="inline-code">r2d2</code> SQLite pool under <code class="inline-code">%APPDATA%\Sentinel\sentinel.db</code>.
+              </p>
+              <div class="bento-meta mono">Smoky Dark Acrylic · Tabular Slashed-Zero Numerals</div>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Safety & Restore Architecture Breakdown -->
+      <section id="safety" class="safety-section" aria-label="Safety and recovery architecture">
+        <div class="container">
+          <div class="section-header reveal-item">
+            <h2 class="section-heading">Recovery built into every destructive path</h2>
+            <p class="section-copy">
+              Cleaning utilities lose trust when they delete without guardrails. Sentinel enforces four structural
+              layers before a single byte or key is touched.
+            </p>
+          </div>
+
+          <div class="safety-pipeline reveal-item">
+            <div class="pipeline-step spotlight-card" data-spotlight-card>
+              <span class="step-index mono">01</span>
+              <h3>OS Path &amp; Hive Allowlist</h3>
+              <p>
+                <code class="inline-code">safety.rs</code> hard-blocks edits or deletions targeting root drives (<code class="inline-code">C:\</code>),
+                <code class="inline-code">System32</code>, <code class="inline-code">HKLM\SAM</code>, and critical control sets.
+              </p>
+            </div>
+
+            <div class="pipeline-step spotlight-card" data-spotlight-card>
+              <span class="step-index mono">02</span>
+              <h3>Win32 Recycle Bin Default</h3>
+              <p>
+                Deleted leftovers and Explorer items route through <code class="inline-code">SHFileOperationW</code> with
+                <code class="inline-code">FOF_ALLOWUNDO</code> so everything stays recoverable.
+              </p>
+            </div>
+
+            <div class="pipeline-step spotlight-card" data-spotlight-card>
+              <span class="step-index mono">03</span>
+              <h3>Automatic <code class="inline-code">.reg</code> Vault</h3>
+              <p>
+                Before repairing or removing any registry entry, Sentinel exports a timestamped Windows Registry Editor
+                Version 5.00 <code class="inline-code">.reg</code> snapshot.
+              </p>
+            </div>
+
+            <div class="pipeline-step spotlight-card" data-spotlight-card>
+              <span class="step-index mono">04</span>
+              <h3>Restore Points &amp; SQLite Audit</h3>
+              <p>
+                Trigger native Windows <code class="inline-code">Checkpoint-Computer</code> restore points and review
+                every operation inside the searchable <code class="inline-code">action_log</code>.
+              </p>
+            </div>
+          </div>
+
+          <div class="safety-matrix spotlight-card reveal-item" data-spotlight-card>
+            <div class="matrix-head">
+              <h3>Guardrail Comparison</h3>
+              <span class="mono muted-xs">Configurable in Safety &amp; Recovery Center</span>
+            </div>
+            <div class="matrix-table-wrap">
+              <table class="matrix-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Protection Layer</th>
+                    <th scope="col">Default Behaviour</th>
+                    <th scope="col">For Nerds / Override</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>File &amp; Folder Deletion</td>
+                    <td>Windows Recycle Bin (<code class="inline-code">FOF_ALLOWUNDO</code>)</td>
+                    <td class="mono">Permanent delete requires explicit confirm</td>
+                  </tr>
+                  <tr>
+                    <td>Registry Modifications</td>
+                    <td>Auto-export <code class="inline-code">.reg</code> to Backup Vault</td>
+                    <td class="mono">Direct UTF-16LE export &amp; hive read-only lock</td>
+                  </tr>
+                  <tr>
+                    <td>Dry-Run Simulation</td>
+                    <td>Preview targets &amp; reclaimable bytes first</td>
+                    <td class="mono">Zero disk/registry writes while active</td>
+                  </tr>
+                  <tr>
+                    <td>System Restore Integration</td>
+                    <td>One-click Restore Point before major sweeps</td>
+                    <td class="mono">Lists existing Get-ComputerRestorePoint snapshots</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Direct Release Downloads, Checksums & FAQ -->
+      <section id="download" class="download-section" aria-label="Download Sentinel for Windows">
+        <div class="container">
+          <div class="download-hub spotlight-card reveal-item" data-spotlight-card>
+            <div class="download-hub-head">
+              <div>
+                <div class="release-status-row">
+                  <span class="release-live-pill mono">
+                    <span class="status-dot status-dot-safe" aria-hidden="true"></span>
+                    <span data-release-tag>v0.1.0</span>
+                  </span>
+                  <span class="mono muted-xs">Windows 10 / 11 (64-bit) · WebView2</span>
+                </div>
+                <h2 class="download-hub-title">Download Sentinel</h2>
+                <p class="download-hub-sub" data-release-meta>
+                  Choose the standalone portable executable or a standard Windows installer directly from GitHub Releases.
+                </p>
+              </div>
+              <a
+                href="https://github.com/Banisher2005/Sentinel/releases/latest"
+                class="text-link mono"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-release-notes-link
+              >
+                Release Notes
+              </a>
+            </div>
+
+            <!-- Three Distinct Binary Options (Single Link per Format, No Duplicate CTAs) -->
+            <div class="download-grid">
+              <a
+                href="https://github.com/Banisher2005/Sentinel/releases/latest/download/Sentinel.exe"
+                class="download-option is-recommended"
+                data-exe-link
+              >
+                <div class="download-option-top">
+                  <span class="option-title">Portable Executable</span>
+                  <span class="status-pill status-pill-amber mono">Recommended</span>
+                </div>
+                <div class="option-file mono" data-exe-name>Sentinel.exe</div>
+                <div class="option-meta mono" data-exe-meta>5.8 MB · Run anywhere, zero install</div>
+              </a>
+
+              <a
+                href="https://github.com/Banisher2005/Sentinel/releases/download/v0.1.0/Sentinel_0.1.0_x64-setup.exe"
+                class="download-option"
+                data-nsis-link
+              >
+                <div class="download-option-top">
+                  <span class="option-title">NSIS Setup Installer</span>
+                  <span class="mono muted-xs">.exe</span>
+                </div>
+                <div class="option-file mono" data-nsis-name>Sentinel_0.1.0_x64-setup.exe</div>
+                <div class="option-meta mono" data-nsis-meta>2.2 MB · Start Menu &amp; uninstaller</div>
+              </a>
+
+              <a
+                href="https://github.com/Banisher2005/Sentinel/releases/download/v0.1.0/Sentinel_0.1.0_x64_en-US.msi"
+                class="download-option"
+                data-msi-link
+              >
+                <div class="download-option-top">
+                  <span class="option-title">Windows Installer</span>
+                  <span class="mono muted-xs">.msi</span>
+                </div>
+                <div class="option-file mono" data-msi-name>Sentinel_0.1.0_x64_en-US.msi</div>
+                <div class="option-meta mono" data-msi-meta>3.0 MB · Enterprise MSI package</div>
+              </a>
+            </div>
+
+            <!-- SHA-256 Checksum Verifier -->
+            <div class="checksum-box">
+              <div class="checksum-head">
+                <span class="checksum-title">SHA-256 Verification</span>
+                <div class="checksum-selector" role="group" aria-label="Select release file for SHA-256 checksum">
+                  <button type="button" class="checksum-tab is-active mono" data-sum-key="exe">Sentinel.exe</button>
+                  <button type="button" class="checksum-tab mono" data-sum-key="nsis">x64-setup.exe</button>
+                  <button type="button" class="checksum-tab mono" data-sum-key="msi">x64_en-US.msi</button>
+                </div>
+              </div>
+
+              <div class="checksum-row">
+                <code class="checksum-digest mono" data-checksum-display>
+                  7738f2b75b46a7fd11d4587eb7ff92005bf6289b54309dae9bc3583dbc66c32e
+                </code>
+                <button type="button" class="console-action-btn mono" data-copy-checksum>
+                  Copy SHA-256
+                </button>
+              </div>
+              <p class="checksum-cmd mono">
+                Verify locally: <code>Get-FileHash .\Sentinel.exe -Algorithm SHA256</code>
+              </p>
+            </div>
+
+            <!-- Exact SmartScreen Note -->
+            <div class="smartscreen-note" role="note">
+              <span class="smartscreen-badge mono">Windows SmartScreen</span>
+              <p>
+                Because Sentinel is an unsigned open-source indie release without an EV code-signing certificate,
+                Windows Defender SmartScreen may show <strong>&ldquo;Windows protected your PC&rdquo;</strong> on first
+                launch. Click <strong>More info</strong> &rarr; <strong>Run anyway</strong>, and compare the SHA-256
+                digest above or inspect the full Rust/TypeScript source on GitHub.
+              </p>
+            </div>
+          </div>
+
+          <!-- Compact FAQ -->
+          <div class="faq-block reveal-item">
+            <h3 class="faq-heading">Frequently Asked Questions</h3>
+            <div class="faq-list">
+              <details class="faq-item">
+                <summary>Will Sentinel accidentally delete active game launchers like Riot Client or Steam?</summary>
+                <p>
+                  No. Sentinel cross-references Win32 Uninstall keys, MSI packages, Store AppX, WinGet, and portable
+                  executable paths before flagging leftovers. Active installations such as Riot Client are badged
+                  <strong>Safe / Active</strong> and locked against orphan sweeps, while critical OS paths are
+                  hard-blocked in <code class="inline-code">safety.rs</code>.
+                </p>
+              </details>
+
+              <details class="faq-item">
+                <summary>What changes when I turn on &ldquo;For Nerds&rdquo; mode?</summary>
+                <p>
+                  By default, Sentinel explains issues in plain English (such as <em>Broken App Remover</em> and
+                  <em>Safe to clean</em>). Flipping <strong>For Nerds</strong> reveals exact registry hives
+                  (<code class="inline-code">HKLM\...\Uninstall</code>), raw value types (<code class="inline-code">REG_SZ</code>,
+                  <code class="inline-code">REG_EXPAND_SZ</code>, <code class="inline-code">REG_DWORD</code>), and
+                  technical process diagnostics without changing your safety guardrails.
+                </p>
+              </details>
+
+              <details class="faq-item">
+                <summary>Can I undo registry or file cleanups?</summary>
+                <p>
+                  Yes. File deletions route through the Windows Recycle Bin (<code class="inline-code">FOF_ALLOWUNDO</code>)
+                  by default, and every registry edit or cleanup exports a timestamped UTF-16LE <code class="inline-code">.reg</code>
+                  snapshot to the Backup Vault alongside optional Windows System Restore Points.
+                </p>
+              </details>
+
+              <details class="faq-item">
+                <summary>Should I pick Sentinel.exe or the NSIS / MSI installer?</summary>
+                <p>
+                  Pick <strong>Sentinel.exe</strong> if you want a single portable executable you can keep in any folder
+                  or USB drive. Pick <strong>x64-setup.exe</strong> (NSIS) or <strong>x64_en-US.msi</strong> if you
+                  prefer Start Menu shortcuts and standard Add/Remove Programs integration.
+                </p>
+              </details>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <img src="/assets/sentinel-icon.png" alt="" width="20" height="20" class="brand-icon" />
+          <span>Built by Abhinav (Banisher2005) · MIT License</span>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/Banisher2005/Sentinel" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://github.com/Banisher2005/Sentinel/releases" target="_blank" rel="noopener noreferrer">Releases</a>
+          <a href="https://github.com/Banisher2005/Sentinel/issues" target="_blank" rel="noopener noreferrer">Issues</a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="/shader-bg.js"></script>
+    <script src="/preloader.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>

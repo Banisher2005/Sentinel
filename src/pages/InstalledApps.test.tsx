@@ -379,7 +379,7 @@ describe("InstalledApps", () => {
     await waitFor(() => expect(mockedCommands.modifyApp).toHaveBeenCalledWith(1));
 
     fireEvent.click(
-      within(firefoxCard).getByRole("button", { name: "Open folder in Windows Explorer" })
+      within(firefoxCard).getByRole("button", { name: "Open Folder" })
     );
     await waitFor(() => expect(mockedCommands.openAppFolder).toHaveBeenCalledWith(1));
 
@@ -557,13 +557,15 @@ describe("InstalledApps", () => {
     expect(container.querySelector('[class*="text-[11px]"]')).toBeNull();
   });
 
-  it("handles empty state, Scan button, and query error state", async () => {
+  it("handles empty state, canonical Scan Apps header button, and query error state", async () => {
     mockedCommands.getInstalledApps.mockResolvedValueOnce([]);
     renderInstalledApps();
 
     expect(await screen.findByText(/No data yet/i)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Scan" }));
+    const scanButtons = screen.getAllByRole("button", { name: "Scan Apps" });
+    expect(scanButtons).toHaveLength(1);
+    fireEvent.click(scanButtons[0]);
     await waitFor(() => expect(mockedCommands.scanInstalledApps).toHaveBeenCalledTimes(1));
     expect(await screen.findByText("Mozilla Firefox")).toBeInTheDocument();
   });

@@ -262,8 +262,11 @@ describe("Registry page", () => {
     expect(screen.getByText(/OldApp/i)).toBeInTheDocument();
     expect(screen.getByText(/InprocServer32 DLL is missing/i)).toBeInTheDocument();
 
+    expect(screen.queryByRole("button", { name: "Reset Filters" })).not.toBeInTheDocument();
+
     // Filter by issue type pill
     fireEvent.click(screen.getByRole("button", { name: "Broken Startup" }));
+    expect(screen.getByRole("button", { name: "Reset Filters" })).toBeInTheDocument();
     expect(screen.getByText(/GhostUpdater/i)).toBeInTheDocument();
     expect(screen.queryByText(/OldApp/i)).not.toBeInTheDocument();
 
@@ -581,13 +584,22 @@ describe("Registry page", () => {
     expect(await screen.findByText(/delete_key\.reg/i)).toBeInTheDocument();
   });
 
-  it("surfaces browseRegistryKey errors cleanly with retry action", async () => {
+  it("surfaces browseRegistryKey errors cleanly using the single toolbar Refresh and Up Parent actions", async () => {
+    setNerdMode(true);
     mockedCommands.browseRegistryKey.mockRejectedValue(new Error("Access denied to key"));
 
     renderRegistry("/registry?path=HKLM%5CSAM");
 
     expect(await screen.findByText(/Access denied to key/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Go to Parent" })).not.toBeInTheDocument();
+
+    const refreshButtons = screen.getAllByRole("button", { name: "Refresh" });
+    expect(refreshButtons).toHaveLength(1);
+    fireEvent.click(refreshButtons[0]);
+    await waitFor(() => {
+      expect(mockedCommands.browseRegistryKey).toHaveBeenCalledTimes(2);
+    });
   });
 
   it("renders Frost Atlas design elements: num-hero KPIs, CodeMark paths, strike-highlight, SVH modals, and urgent copy", async () => {

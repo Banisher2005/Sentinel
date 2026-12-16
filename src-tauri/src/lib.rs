@@ -30,7 +30,7 @@ pub fn run() {
         .setup(|app| {
             #[cfg(windows)]
             if let Some(window) = app.get_webview_window("main") {
-                if let Err(err) = window_vibrancy::apply_acrylic(&window, Some((10, 16, 28, 175)))
+                if let Err(err) = window_vibrancy::apply_acrylic(&window, Some((10, 10, 14, 185)))
                 {
                     tracing::debug!(error = %err, "apply_acrylic unavailable, falling back to mica");
                     let _ = window_vibrancy::apply_mica(&window, Some(true));

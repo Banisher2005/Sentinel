@@ -258,8 +258,11 @@ describe("Leftovers Page", () => {
     renderWithProviders(["/leftovers"], <Leftovers />);
     await screen.findByText("C:\\Users\\tanu\\AppData\\Local\\OldApp");
 
+    expect(screen.queryByRole("button", { name: "Reset Filters" })).not.toBeInTheDocument();
+
     const catGroup = screen.getByRole("group", { name: "Filter by category" });
     fireEvent.click(within(catGroup).getByRole("button", { name: /Broken Timed Task/i }));
+    expect(screen.getByRole("button", { name: "Reset Filters" })).toBeInTheDocument();
 
     expect(screen.getByText("\\OldApp\\UpdaterTask")).toBeInTheDocument();
     expect(screen.queryByText("C:\\Users\\tanu\\AppData\\Local\\OldApp")).not.toBeInTheDocument();
@@ -285,6 +288,7 @@ describe("Leftovers Page", () => {
     expect(screen.getByText(/No leftovers match/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Reset Filters" }));
     expect(screen.getByText("C:\\Users\\tanu\\AppData\\Local\\OldApp")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reset Filters" })).not.toBeInTheDocument();
   });
 
   it("supports Open Folder / Jump to Path and View Setting / Inspect in Registry cross-navigation", async () => {
@@ -379,16 +383,16 @@ describe("Leftovers Page", () => {
     await screen.findByText("C:\\Users\\tanu\\AppData\\Local\\OldApp");
 
     fireEvent.click(screen.getByRole("button", { name: "Select All Shown" }));
-    expect(screen.getByRole("button", { name: /Delete Selected \(4\)/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Clean Selected \(4\)/i })).toBeEnabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
-    expect(screen.getByRole("button", { name: /Delete Selected \(0\)/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Clean Selected \(0\)/i })).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: /Select Safe/i }));
-    expect(screen.getByRole("button", { name: /Delete Selected \(2\)/i })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /Clean Selected \(2\)/i })).toBeEnabled();
 
     fireEvent.click(screen.getByLabelText("Preview First"));
-    fireEvent.click(screen.getByRole("button", { name: /Delete Selected \(2\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Clean Selected \(2\)/i }));
 
     await waitFor(() => {
       expect(mockedCommands.deleteLeftoverItems).toHaveBeenCalledWith([1, 4], true, true);
@@ -399,7 +403,7 @@ describe("Leftovers Page", () => {
 
     fireEvent.click(screen.getByLabelText("Preview First"));
     fireEvent.click(screen.getByLabelText("Move to Recycle Bin"));
-    fireEvent.click(screen.getByRole("button", { name: /Delete Selected \(2\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Clean Selected \(2\)/i }));
 
     expect(await screen.findByText(/Confirm deletion of 2 leftover item/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Confirm Delete" }));
@@ -440,14 +444,14 @@ describe("Leftovers Page", () => {
     // Dry-run applies strike-highlight
     fireEvent.click(screen.getByRole("button", { name: /Select Safe/i }));
     fireEvent.click(screen.getByLabelText("Dry-Run"));
-    fireEvent.click(screen.getByRole("button", { name: /Delete Selected \(2\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Clean Selected \(2\)/i }));
 
     await screen.findByText("Dry-Run Preview");
     expect(container.querySelectorAll(".strike-highlight").length).toBeGreaterThanOrEqual(2);
 
     // Confirmation modal uses 90svh cap
     fireEvent.click(screen.getByLabelText("Dry-Run"));
-    fireEvent.click(screen.getByRole("button", { name: /Delete Selected \(2\)/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Clean Selected \(2\)/i }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog.querySelector(".max-h-\\[90svh\\]")).not.toBeNull();
   });

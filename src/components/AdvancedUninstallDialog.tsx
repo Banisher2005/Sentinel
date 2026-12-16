@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CodeMark } from "@/components/ui/code-mark";
+import { AnimatedCounter } from "@/components/ui/motion-primitives";
 import { commands } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import type {
@@ -89,7 +90,7 @@ export function AdvancedUninstallDialog({
       role="dialog"
       aria-modal="true"
       aria-labelledby="advanced-uninstall-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
     >
       <div className="glass-strong max-h-[90svh] w-full max-w-lg overflow-y-auto overflow-x-hidden rounded-xl shadow-frost">
         <div className="flex min-w-0 items-start justify-between gap-3 px-5 pb-3 pt-5">
@@ -105,8 +106,8 @@ export function AdvancedUninstallDialog({
                 className={cn(
                   "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium",
                   dryRun || report?.dry_run
-                    ? "bg-primary/15 text-primary shadow-color-primary"
-                    : "bg-destructive/15 text-destructive shadow-color-destructive"
+                    ? "border border-primary/25 bg-primary/12 text-primary shadow-color-primary"
+                    : "border border-destructive/25 bg-destructive/15 text-destructive shadow-color-destructive"
                 )}
               >
                 {dryRun || report?.dry_run ? "Dry-run preview" : "Urgent purge"}
@@ -135,8 +136,8 @@ export function AdvancedUninstallDialog({
                   className={cn(
                     "flex cursor-pointer items-start gap-3 rounded-xl p-3 text-sm transition-colors",
                     mode === m
-                      ? "bg-primary/12 ring-1 ring-primary/40 shadow-color-primary"
-                      : "frost-panel hover:bg-primary/8"
+                      ? "bg-primary/10 ring-1 ring-primary/40 shadow-color-primary"
+                      : "frost-panel hover:border-primary/25"
                   )}
                 >
                   <input
@@ -264,7 +265,7 @@ export function AdvancedUninstallDialog({
             )}
 
             {dryRun ? (
-              <div className="flex items-start gap-2 rounded-xl bg-primary/10 p-3 text-xs font-normal text-foreground shadow-color-primary">
+              <div className="flex items-start gap-2 rounded-xl border border-primary/25 bg-primary/10 p-3 text-xs font-normal text-foreground shadow-color-primary">
                 <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                 <span>
                   Dry-Run simulation enabled — Sentinel will preview the uninstaller command,
@@ -272,7 +273,7 @@ export function AdvancedUninstallDialog({
                 </span>
               </div>
             ) : (
-              <div className="flex items-start gap-2 rounded-xl bg-warning/12 p-3 text-xs font-normal text-amber-900 shadow-color-warning dark:text-warning">
+              <div className="flex items-start gap-2 rounded-xl border border-warning/25 bg-warning/10 p-3 text-xs font-normal text-amber-900 shadow-color-warning dark:text-warning">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
                   This runs the vendor&apos;s uninstaller and, if selected, removes files and a
@@ -295,7 +296,7 @@ export function AdvancedUninstallDialog({
                 variant="outline"
                 onClick={onClose}
                 disabled={mutation.isPending}
-                className="whitespace-nowrap shrink-0"
+                className="shrink-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring"
               >
                 Cancel
               </Button>
@@ -304,7 +305,7 @@ export function AdvancedUninstallDialog({
                 onClick={run}
                 disabled={mutation.isPending}
                 className={cn(
-                  "whitespace-nowrap shrink-0",
+                  "shrink-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring",
                   dryRun ? "shadow-color-primary" : "shadow-color-destructive"
                 )}
               >
@@ -328,7 +329,7 @@ export function AdvancedUninstallDialog({
             {report.dry_run && (
               <div
                 role="status"
-                className="flex items-start gap-2 rounded-xl bg-primary/10 p-3 text-xs text-foreground shadow-color-primary"
+                className="flex items-start gap-2 rounded-xl border border-primary/25 bg-primary/10 p-3 text-xs text-foreground shadow-color-primary"
               >
                 <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                 <div className="min-w-0">
@@ -458,14 +459,17 @@ export function AdvancedUninstallDialog({
 
               <li>
                 Leftovers detected:{" "}
-                <span className="num-hero text-foreground">{report.leftovers_detected}</span>
+                <AnimatedCounter
+                  value={report.leftovers_detected}
+                  className="num-hero text-foreground"
+                />
               </li>
             </ul>
 
             {report.leftovers_detected > 0 && (
               <div
                 role="alert"
-                className="flex min-w-0 flex-col gap-3 rounded-xl bg-warning/12 p-3.5 shadow-color-warning sm:flex-row sm:items-center sm:justify-between"
+                className="flex min-w-0 flex-col gap-3 rounded-xl border border-warning/30 bg-warning/10 p-3.5 shadow-color-warning sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="flex min-w-0 items-start gap-2 text-xs">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
@@ -474,7 +478,10 @@ export function AdvancedUninstallDialog({
                       Leftovers detected — Clean now
                     </p>
                     <p className="font-normal text-muted-foreground">
-                      <span className="num-hero text-foreground">{report.leftovers_detected}</span>{" "}
+                      <AnimatedCounter
+                        value={report.leftovers_detected}
+                        className="num-hero text-foreground"
+                      />{" "}
                       residual {report.leftovers_detected === 1 ? "item remains" : "items remain"}{" "}
                       for {report.app_name}.
                     </p>
@@ -483,7 +490,7 @@ export function AdvancedUninstallDialog({
                 <Button
                   size="sm"
                   onClick={handleViewLeftovers}
-                  className="whitespace-nowrap shrink-0 shadow-color-primary"
+                  className="shrink-0 whitespace-nowrap shadow-color-primary focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   View &amp; Clean Leftovers
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -492,7 +499,7 @@ export function AdvancedUninstallDialog({
             )}
 
             {report.warnings.length > 0 && (
-              <div className="space-y-1 rounded-xl bg-warning/12 p-3 text-xs font-normal text-foreground shadow-color-warning">
+              <div className="space-y-1 rounded-xl border border-warning/25 bg-warning/10 p-3 text-xs font-normal text-foreground shadow-color-warning">
                 {report.warnings.map((w, i) => (
                   <p key={i}>{w}</p>
                 ))}
@@ -500,7 +507,10 @@ export function AdvancedUninstallDialog({
             )}
 
             <div className="flex justify-end pt-1">
-              <Button onClick={onClose} className="whitespace-nowrap shrink-0 shadow-color-primary">
+              <Button
+                onClick={onClose}
+                className="shrink-0 whitespace-nowrap shadow-color-primary focus-visible:ring-2 focus-visible:ring-ring"
+              >
                 Done
               </Button>
             </div>

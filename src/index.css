@@ -4,71 +4,74 @@
 
 @layer base {
   :root {
-    --background: 214 28% 97%;
-    --foreground: 222 24% 12%;
+    --background: 30 22% 97%;
+    --foreground: 24 18% 12%;
 
     --card: 0 0% 100%;
-    --card-foreground: 222 24% 12%;
+    --card-foreground: 24 18% 12%;
 
-    --primary: 206 100% 45%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 28 94% 54%;
+    --primary-foreground: 24 24% 9%;
 
-    --secondary: 214 22% 92%;
-    --secondary-foreground: 222 24% 14%;
+    --secondary: 30 16% 92%;
+    --secondary-foreground: 24 18% 14%;
 
-    --muted: 214 20% 93%;
-    --muted-foreground: 218 12% 43%;
+    --muted: 30 15% 93%;
+    --muted-foreground: 24 10% 41%;
 
-    --accent: 206 100% 45%;
-    --accent-foreground: 0 0% 100%;
+    --accent: 28 94% 54%;
+    --accent-foreground: 24 24% 9%;
 
     --destructive: 4 78% 52%;
     --destructive-foreground: 0 0% 100%;
 
-    --success: 142 71% 38%;
+    --success: 142 71% 36%;
     --success-foreground: 0 0% 100%;
 
-    --warning: 38 92% 50%;
-    --warning-foreground: 24 10% 10%;
+    --warning: 38 92% 48%;
+    --warning-foreground: 24 20% 10%;
 
-    --border: 214 20% 88%;
-    --input: 214 20% 88%;
-    --ring: 206 100% 45%;
+    --border: 28 16% 87%;
+    --input: 28 16% 87%;
+    --ring: 28 94% 54%;
 
     --radius: 12px;
+    color-scheme: light;
   }
 
   .dark {
-    --background: 222 28% 8%;
-    --foreground: 210 20% 93%;
+    --background: 24 14% 7%;
+    --foreground: 30 14% 93%;
 
-    --card: 222 24% 11%;
-    --card-foreground: 210 20% 93%;
+    --card: 24 14% 10%;
+    --card-foreground: 30 14% 93%;
 
-    --primary: 206 100% 58%;
-    --primary-foreground: 222 28% 8%;
+    --primary: 31 95% 56%;
+    --primary-foreground: 24 20% 8%;
 
-    --secondary: 222 20% 16%;
-    --secondary-foreground: 210 20% 92%;
+    --secondary: 24 12% 15%;
+    --secondary-foreground: 30 14% 92%;
 
-    --muted: 222 20% 15%;
-    --muted-foreground: 216 12% 64%;
+    --muted: 24 12% 14%;
+    --muted-foreground: 28 8% 66%;
 
-    --accent: 206 100% 58%;
-    --accent-foreground: 222 28% 8%;
+    --accent: 31 95% 56%;
+    --accent-foreground: 24 20% 8%;
 
     --destructive: 4 84% 60%;
     --destructive-foreground: 0 0% 100%;
 
     --success: 142 66% 45%;
-    --success-foreground: 222 28% 8%;
+    --success-foreground: 24 20% 8%;
 
     --warning: 38 92% 55%;
-    --warning-foreground: 24 10% 10%;
+    --warning-foreground: 24 20% 10%;
 
-    --border: 220 20% 20%;
-    --input: 220 20% 20%;
-    --ring: 206 100% 58%;
+    --border: 24 12% 19%;
+    --input: 24 12% 19%;
+    --ring: 28 94% 54%;
+
+    color-scheme: dark;
   }
 
   * {
@@ -83,57 +86,90 @@
   }
 
   body {
-    @apply text-foreground antialiased;
+    @apply font-sans text-foreground antialiased;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
   }
 }
 
 @layer utilities {
   .glass {
-    @apply bg-card/55 backdrop-blur-2xl border border-white/30 dark:border-white/10 ring-1 ring-inset ring-white/25 dark:ring-white/10 shadow-frost-sm;
+    @apply bg-card/60 backdrop-blur-2xl border border-foreground/[0.08] dark:border-white/[0.08] ring-1 ring-inset ring-white/25 dark:ring-white/[0.06] shadow-frost-sm;
   }
 
   .glass-strong {
-    @apply bg-card/65 backdrop-blur-2xl border border-white/35 dark:border-white/15 ring-1 ring-inset ring-white/25 dark:ring-white/10 shadow-frost;
+    @apply bg-card/75 backdrop-blur-2xl border border-foreground/[0.1] dark:border-white/[0.1] ring-1 ring-inset ring-white/30 dark:ring-white/[0.07] shadow-frost;
   }
 
   .frost-panel {
-    @apply bg-card/55 backdrop-blur-2xl border border-white/30 dark:border-white/10 ring-1 ring-inset ring-white/20 dark:ring-white/10 shadow-frost-sm;
+    @apply bg-card/60 backdrop-blur-2xl border border-foreground/[0.08] dark:border-white/[0.08] ring-1 ring-inset ring-white/20 dark:ring-white/[0.06] shadow-frost-sm;
   }
 
   .frost-header {
-    @apply bg-background/65 backdrop-blur-2xl border-b border-white/25 dark:border-white/10 shadow-frost-sm;
+    @apply bg-background/75 backdrop-blur-2xl border-b border-primary/20 shadow-frost-sm;
+  }
+
+  .spotlight-card {
+    @apply relative overflow-hidden bg-card/60 backdrop-blur-2xl border border-foreground/[0.08] dark:border-white/[0.08] ring-1 ring-inset ring-white/20 dark:ring-white/[0.06] shadow-frost-sm transition-[border-color,box-shadow] duration-200;
+  }
+
+  .spotlight-card::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    opacity: 0;
+    transition: opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    background-image: radial-gradient(
+      340px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+      hsl(var(--primary) / 0.12),
+      transparent 70%
+    );
+  }
+
+  .spotlight-card:hover {
+    @apply border-primary/30 shadow-frost;
+  }
+
+  .spotlight-card:hover::before {
+    opacity: 1;
   }
 
   .shadow-color-primary {
-    @apply shadow-sm shadow-primary/25;
+    @apply shadow-sm shadow-primary/20;
   }
 
   .shadow-color-destructive {
-    @apply shadow-sm shadow-destructive/25;
+    @apply shadow-sm shadow-destructive/20;
   }
 
   .shadow-color-warning {
-    @apply shadow-sm shadow-warning/25;
+    @apply shadow-sm shadow-warning/20;
   }
 
   .shadow-color-success {
-    @apply shadow-sm shadow-success/25;
+    @apply shadow-sm shadow-success/20;
   }
 
   .code-mark {
-    @apply rounded-md bg-muted/80 px-1.5 py-0.5 font-mono text-xs text-foreground break-all border border-border/40;
+    @apply rounded-md bg-muted/85 px-1.5 py-0.5 font-mono text-xs text-foreground break-all border border-border/50;
     font-variant-numeric: tabular-nums slashed-zero;
   }
 
   .num-hero {
-    @apply tabular-nums tracking-tight font-semibold;
+    @apply font-display tabular-nums tracking-tight font-semibold;
     font-variant-numeric: tabular-nums slashed-zero;
   }
 
   .strike-highlight {
-    @apply line-through decoration-2 decoration-primary/80 text-foreground/75 rounded px-1;
-    background-color: hsl(var(--primary) / 0.12);
+    @apply line-through decoration-2 decoration-primary/85 text-foreground/75 rounded px-1;
+    background-color: hsl(var(--primary) / 0.14);
   }
 
   .motion-gpu {
@@ -144,6 +180,12 @@
   }
 
   .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (hover: none), (prefers-reduced-motion: reduce) {
+  .spotlight-card::before {
     display: none;
   }
 }

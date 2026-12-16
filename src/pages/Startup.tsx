@@ -16,6 +16,11 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CodeMark, FadeGroup, ScrollGlassHeader } from "@/components/ui/code-mark";
+import {
+  AnimatedCounter,
+  ScrollReveal,
+  SpotlightBentoCard,
+} from "@/components/ui/motion-primitives";
 import { NerdModeToggle } from "@/components/ui/nerd-toggle";
 import { useNerdMode } from "@/lib/nerd-mode";
 import { commands } from "@/lib/tauri";
@@ -238,7 +243,14 @@ function StartupRow({ item, nerdMode }: { item: StartupItem; nerdMode: boolean }
   return (
     <div className="frost-panel flex flex-col gap-3 rounded-xl p-4 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
+        <div
+          className={cn(
+            "mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border",
+            item.enabled
+              ? "border-primary/30 bg-primary/12 text-primary"
+              : "border-border/50 bg-muted/60 text-muted-foreground"
+          )}
+        >
           <Rocket className="h-5 w-5" />
         </div>
         <div className="min-w-0 flex-1 space-y-1.5">
@@ -251,7 +263,7 @@ function StartupRow({ item, nerdMode }: { item: StartupItem; nerdMode: boolean }
             >
               {item.name}
             </p>
-            <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide text-primary shadow-color-primary">
+            <span className="shrink-0 whitespace-nowrap rounded-full border border-border/50 bg-muted/60 px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide text-foreground/85">
               {(nerdMode ? LOCATION_LABELS_NERD : LOCATION_LABELS_SIMPLE)[item.location_type]}
             </span>
             <span
@@ -455,6 +467,9 @@ export function Startup() {
     });
   }, [items, locationFilter, statusFilter, searchQuery]);
 
+  const hasActiveFilters =
+    locationFilter !== "all" || statusFilter !== "all" || searchQuery.trim() !== "";
+
   const resetFilters = () => {
     setLocationFilter("all");
     setStatusFilter("all");
@@ -507,137 +522,160 @@ export function Startup() {
 
       <FadeGroup className="space-y-5">
         {/* KPI Summary Strip */}
-        <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="frost-panel min-w-0 rounded-xl p-4 shadow-color-primary">
+        <ScrollReveal delay={0} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
+          <SpotlightBentoCard delay={0} className="min-w-0 p-4">
             <div className="flex items-center justify-between gap-2">
               <p className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 {nerdMode ? "Total Entries" : "Sign-In Apps"}
               </p>
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-muted/60 text-muted-foreground">
                 <Layers className="h-3.5 w-3.5" />
               </span>
             </div>
-            <p className="mt-1.5 text-2xl text-foreground num-hero">{items.length}</p>
-          </div>
+            <p className="mt-1.5 text-2xl text-foreground num-hero">
+              <AnimatedCounter value={items.length} />
+            </p>
+          </SpotlightBentoCard>
 
-          <div className="frost-panel min-w-0 rounded-xl p-4 shadow-color-primary">
+          <SpotlightBentoCard delay={0.05} className="min-w-0 p-4">
             <div className="flex items-center justify-between gap-2">
               <p className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 {nerdMode ? "Enabled at Logon" : "Starts Automatically"}
               </p>
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/30 bg-primary/12 text-primary">
                 <Power className="h-3.5 w-3.5" />
               </span>
             </div>
-            <p className="mt-1.5 text-2xl text-foreground num-hero">{enabledCount}</p>
-          </div>
+            <p className="mt-1.5 text-2xl text-foreground num-hero">
+              <AnimatedCounter value={enabledCount} />
+            </p>
+          </SpotlightBentoCard>
 
-          <div className="frost-panel min-w-0 rounded-xl p-4 shadow-color-primary">
+          <SpotlightBentoCard delay={0.1} className="min-w-0 p-4">
             <div className="flex items-center justify-between gap-2">
               <p className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
                 {nerdMode ? "High Impact" : "Slows Sign-In"}
               </p>
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-muted/60 text-muted-foreground">
                 <Gauge className="h-3.5 w-3.5" />
               </span>
             </div>
-            <p className="mt-1.5 text-2xl text-foreground num-hero">{highImpactCount}</p>
-          </div>
-        </div>
+            <p className="mt-1.5 text-2xl text-foreground num-hero">
+              <AnimatedCounter value={highImpactCount} />
+            </p>
+          </SpotlightBentoCard>
+        </ScrollReveal>
 
         {/* Coverage Banner */}
-        <div className="frost-panel space-y-2.5 rounded-xl p-4 text-xs text-muted-foreground">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-foreground">
-              {nerdMode ? "Monitored Sources:" : "Where Sentinel Looks:"}
-            </span>
-            {coverageSources.map((source) => (
-              <span
-                key={source}
-                className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary shadow-color-primary"
-              >
-                {source}
+        <ScrollReveal delay={0.04}>
+          <div className="frost-panel space-y-2.5 rounded-xl p-4 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-medium text-foreground">
+                {nerdMode ? "Monitored Sources:" : "Where Sentinel Looks:"}
               </span>
-            ))}
+              {coverageSources.map((source) => (
+                <span
+                  key={source}
+                  className="shrink-0 whitespace-nowrap rounded-full border border-border/50 bg-muted/60 px-2.5 py-0.5 text-xs font-medium text-foreground/85"
+                >
+                  {source}
+                </span>
+              ))}
+            </div>
+            {nerdMode ? (
+              <p className="font-normal">
+                Disabled registry entries are reversibly parked under{" "}
+                <CodeMark>HKCU\SOFTWARE\Sentinel\DisabledStartupItems</CodeMark>; startup folder
+                shortcuts are renamed with a <CodeMark>.sentinel_disabled</CodeMark> suffix.
+              </p>
+            ) : (
+              <p className="font-normal">
+                Turning off an app here is completely safe and reversible — you can turn it back on
+                anytime without uninstalling it.
+              </p>
+            )}
           </div>
-          {nerdMode ? (
-            <p className="font-normal">
-              Disabled registry entries are reversibly parked under{" "}
-              <CodeMark>HKCU\SOFTWARE\Sentinel\DisabledStartupItems</CodeMark>; startup folder
-              shortcuts are renamed with a <CodeMark>.sentinel_disabled</CodeMark> suffix.
-            </p>
-          ) : (
-            <p className="font-normal">
-              Turning off an app here is completely safe and reversible — you can turn it back on
-              anytime without uninstalling it.
-            </p>
-          )}
-        </div>
+        </ScrollReveal>
 
         {/* Filters & Search */}
-        <div className="frost-panel space-y-3 rounded-xl p-4">
-          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+        <ScrollReveal delay={0.08}>
+          <div className="frost-panel space-y-3 rounded-xl p-4">
+            <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                role="group"
+                aria-label="Filter by location type"
+              >
+                {LOCATION_OPTIONS.map((loc) => (
+                  <button
+                    key={loc}
+                    type="button"
+                    aria-pressed={locationFilter === loc}
+                    onClick={() => setLocationFilter(loc)}
+                    className={cn(
+                      "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      locationFilter === loc
+                        ? "border-primary/45 bg-primary/15 text-primary shadow-color-primary"
+                        : "border-border/40 bg-background/60 text-muted-foreground hover:border-primary/30 hover:text-foreground"
+                    )}
+                  >
+                    <span>{locationFilterLabels[loc]}</span>
+                    <span className="opacity-80 num-hero">({locationCounts[loc]})</span>
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex w-full min-w-0 items-center gap-2 lg:w-auto">
+                <div className="relative min-w-0 flex-1 lg:w-64">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    aria-label="Search startup items"
+                    placeholder="Search name, command, or path…"
+                    className="w-full rounded-lg border border-input bg-background/80 py-1.5 pl-8 pr-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                </div>
+                {hasActiveFilters && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={resetFilters}
+                    className="shrink-0 whitespace-nowrap"
+                  >
+                    Reset Filters
+                  </Button>
+                )}
+              </div>
+            </div>
+
             <div
               className="flex flex-wrap items-center gap-1.5"
               role="group"
-              aria-label="Filter by location type"
+              aria-label="Filter by status"
             >
-              {LOCATION_OPTIONS.map((loc) => (
+              {STATUS_OPTIONS.map((status) => (
                 <button
-                  key={loc}
+                  key={status}
                   type="button"
-                  aria-pressed={locationFilter === loc}
-                  onClick={() => setLocationFilter(loc)}
+                  aria-pressed={statusFilter === status}
+                  onClick={() => setStatusFilter(status)}
                   className={cn(
                     "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    locationFilter === loc
-                      ? "border-primary/40 bg-primary/15 text-primary shadow-color-primary"
-                      : "border-border/40 bg-background/60 text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                    statusFilter === status
+                      ? "border-primary/45 bg-primary/15 text-primary shadow-color-primary"
+                      : "border-border/40 bg-background/60 text-muted-foreground hover:border-primary/30 hover:text-foreground"
                   )}
                 >
-                  <span>{locationFilterLabels[loc]}</span>
-                  <span className="opacity-80 num-hero">({locationCounts[loc]})</span>
+                  <span>{STATUS_LABELS[status]}</span>
+                  <span className="opacity-80 num-hero">({statusCounts[status]})</span>
                 </button>
               ))}
             </div>
-
-            <div className="relative w-full min-w-0 lg:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                aria-label="Search startup items"
-                placeholder="Search name, command, or path…"
-                className="w-full rounded-lg border border-input bg-background/80 py-1.5 pl-8 pr-3 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            </div>
           </div>
-
-          <div
-            className="flex flex-wrap items-center gap-1.5"
-            role="group"
-            aria-label="Filter by status"
-          >
-            {STATUS_OPTIONS.map((status) => (
-              <button
-                key={status}
-                type="button"
-                aria-pressed={statusFilter === status}
-                onClick={() => setStatusFilter(status)}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  statusFilter === status
-                    ? "border-primary/40 bg-primary/15 text-primary shadow-color-primary"
-                    : "border-border/40 bg-background/60 text-muted-foreground hover:bg-primary/10 hover:text-primary"
-                )}
-              >
-                <span>{STATUS_LABELS[status]}</span>
-                <span className="opacity-80 num-hero">({statusCounts[status]})</span>
-              </button>
-            ))}
-          </div>
-        </div>
+        </ScrollReveal>
 
         {isLoading && (
           <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
@@ -669,11 +707,8 @@ export function Startup() {
         )}
 
         {!isLoading && items.length > 0 && filtered.length === 0 && (
-          <div className="frost-panel flex flex-col items-center gap-3 rounded-xl py-8 text-center text-sm text-muted-foreground">
-            <p>No startup items match the active filters.</p>
-            <Button variant="outline" size="sm" onClick={resetFilters}>
-              Reset Filters
-            </Button>
+          <div className="frost-panel rounded-xl py-8 text-center text-sm text-muted-foreground">
+            No startup items match the active filters.
           </div>
         )}
 

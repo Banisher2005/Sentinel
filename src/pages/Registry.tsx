@@ -27,6 +27,11 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CodeMark, FadeGroup, ScrollGlassHeader } from "@/components/ui/code-mark";
+import {
+  AnimatedCounter,
+  ScrollReveal,
+  SpotlightBentoCard,
+} from "@/components/ui/motion-primitives";
 import { NerdModeToggle } from "@/components/ui/nerd-toggle";
 import { useNerdMode } from "@/lib/nerd-mode";
 import { commands } from "@/lib/tauri";
@@ -482,41 +487,60 @@ function RegistryCleanerTab({
     fixMutation.mutate({ ids: Array.from(selected), isDryRun: dryRun, targets });
   };
 
+  const hasActiveFilters =
+    typeFilter !== "all" || severityFilter !== "all" || query.trim() !== "";
+
+  const resetFilters = () => {
+    setTypeFilter("all");
+    setSeverityFilter("all");
+    setQuery("");
+  };
+
   const kpiCards = nerdMode
     ? [
-        { label: "Total Issues", value: counts.total, icon: Database },
-        { label: "Critical", value: counts.critical, icon: ShieldAlert },
-        { label: "Warning", value: counts.warning, icon: TriangleAlert },
-        { label: "Safe to Fix", value: counts.safe, icon: ShieldCheck },
+        { label: "Total Issues", value: counts.total, icon: Database, accent: true },
+        { label: "Critical", value: counts.critical, icon: ShieldAlert, accent: false },
+        { label: "Warning", value: counts.warning, icon: TriangleAlert, accent: false },
+        { label: "Safe to Fix", value: counts.safe, icon: ShieldCheck, accent: false },
       ]
     : [
-        { label: "Found Issues", value: counts.total, icon: Database },
-        { label: "Important", value: counts.critical, icon: ShieldAlert },
-        { label: "Check First", value: counts.warning, icon: TriangleAlert },
-        { label: "Safe to Clean", value: counts.safe, icon: ShieldCheck },
+        { label: "Found Issues", value: counts.total, icon: Database, accent: true },
+        { label: "Important", value: counts.critical, icon: ShieldAlert, accent: false },
+        { label: "Check First", value: counts.warning, icon: TriangleAlert, accent: false },
+        { label: "Safe to Clean", value: counts.safe, icon: ShieldCheck, accent: false },
       ];
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+      <ScrollReveal delay={0} className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div className="grid min-w-0 flex-1 grid-cols-2 gap-3 sm:grid-cols-4">
-          {kpiCards.map((kpi) => {
+          {kpiCards.map((kpi, idx) => {
             const KpiIcon = kpi.icon;
             return (
-              <div
+              <SpotlightBentoCard
                 key={kpi.label}
-                className="frost-panel min-w-0 rounded-xl p-3.5 shadow-color-primary"
+                delay={idx * 0.05}
+                className="min-w-0 p-3.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <p className="truncate text-xs font-medium uppercase tracking-wider text-muted-foreground">
                     {kpi.label}
                   </p>
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
+                  <span
+                    className={cn(
+                      "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border",
+                      kpi.accent
+                        ? "border-primary/30 bg-primary/12 text-primary"
+                        : "border-border/50 bg-muted/60 text-muted-foreground"
+                    )}
+                  >
                     <KpiIcon className="h-3.5 w-3.5" />
                   </span>
                 </div>
-                <p className="mt-1.5 text-2xl text-foreground num-hero">{kpi.value}</p>
-              </div>
+                <p className="mt-1.5 text-2xl text-foreground num-hero">
+                  <AnimatedCounter value={kpi.value} />
+                </p>
+              </SpotlightBentoCard>
             );
           })}
         </div>
@@ -535,140 +559,155 @@ function RegistryCleanerTab({
               ? "Scanning…"
               : "Scan Settings"}
         </Button>
-      </div>
+      </ScrollReveal>
 
-      <div className="frost-panel space-y-3 rounded-xl p-4">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-            Type:
-          </span>
-          {ISSUE_TYPE_FILTERS.map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setTypeFilter(t)}
-              aria-pressed={typeFilter === t}
-              className={cn(
-                "shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                typeFilter === t
-                  ? "border-primary/40 bg-primary/15 text-primary shadow-color-primary"
-                  : "border-border/40 bg-background/60 text-muted-foreground hover:bg-primary/10 hover:text-primary"
-              )}
-            >
-              {getIssueTypeLabel(t, nerdMode)}
-            </button>
-          ))}
-        </div>
-
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <ScrollReveal delay={0.05}>
+        <div className="frost-panel space-y-3 rounded-xl p-4">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              {nerdMode ? "Severity:" : "Safety:"}
+              Type:
             </span>
-            {SEVERITY_FILTERS.map((sev) => (
+            {ISSUE_TYPE_FILTERS.map((t) => (
               <button
-                key={sev}
+                key={t}
                 type="button"
-                onClick={() => setSeverityFilter(sev)}
-                aria-pressed={severityFilter === sev}
+                onClick={() => setTypeFilter(t)}
+                aria-pressed={typeFilter === t}
                 className={cn(
                   "shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  nerdMode && "capitalize",
-                  severityFilter === sev
-                    ? "border-primary/40 bg-primary/15 text-primary shadow-color-primary"
-                    : "border-border/40 bg-background/60 text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                  typeFilter === t
+                    ? "border-primary/45 bg-primary/15 text-primary shadow-color-primary"
+                    : "border-border/40 bg-background/60 text-muted-foreground hover:border-primary/30 hover:text-foreground"
                 )}
               >
-                {getSeverityLabel(sev, nerdMode)}
+                {getIssueTypeLabel(t, nerdMode)}
               </button>
             ))}
           </div>
 
-          <div className="relative w-full min-w-0 lg:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={nerdMode ? "Filter path or explanation…" : "Search issues or app names…"}
-              aria-label={nerdMode ? "Filter registry issues" : "Filter broken settings issues"}
-              className="w-full rounded-lg border border-input bg-background/80 py-1.5 pl-8 pr-8 text-xs font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            {query && (
-              <button
-                type="button"
-                aria-label="Clear filter text"
-                onClick={() => setQuery("")}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                {nerdMode ? "Severity:" : "Safety:"}
+              </span>
+              {SEVERITY_FILTERS.map((sev) => (
+                <button
+                  key={sev}
+                  type="button"
+                  onClick={() => setSeverityFilter(sev)}
+                  aria-pressed={severityFilter === sev}
+                  className={cn(
+                    "shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    nerdMode && "capitalize",
+                    severityFilter === sev
+                      ? "border-primary/45 bg-primary/15 text-primary shadow-color-primary"
+                      : "border-border/40 bg-background/60 text-muted-foreground hover:border-primary/30 hover:text-foreground"
+                  )}
+                >
+                  {getSeverityLabel(sev, nerdMode)}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex w-full min-w-0 items-center gap-2 lg:w-auto">
+              <div className="relative min-w-0 flex-1 lg:w-64">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <input
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder={nerdMode ? "Filter path or explanation…" : "Search issues or app names…"}
+                  aria-label={nerdMode ? "Filter registry issues" : "Filter broken settings issues"}
+                  className="w-full rounded-lg border border-input bg-background/80 py-1.5 pl-8 pr-8 text-xs font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    aria-label="Clear filter text"
+                    onClick={() => setQuery("")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+              {hasActiveFilters && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={resetFilters}
+                  className="shrink-0 whitespace-nowrap"
+                >
+                  Reset Filters
+                </Button>
+              )}
+            </div>
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={selectSafeOnly}
-            disabled={safeInFiltered.length === 0}
-          >
-            Select Safe Only
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={selectAllShown}
-            disabled={filtered.length === 0}
-          >
-            Select All Shown
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={clearSelection}
-            disabled={selected.size === 0}
-          >
-            Clear
-          </Button>
-
-          <div className="ml-auto flex flex-wrap items-center gap-3">
-            <label className="flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap text-xs font-medium text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={dryRun}
-                onChange={(e) => setDryRun(e.target.checked)}
-                className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-              <span>{nerdMode ? "Dry-Run" : "Preview Only"}</span>
-            </label>
-
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             <Button
               type="button"
-              variant={dryRun ? "secondary" : "destructive"}
+              variant="outline"
               size="sm"
-              onClick={() => {
-                fixMutation.reset();
-                setConfirmFixOpen(true);
-              }}
-              disabled={selected.size === 0 || fixMutation.isPending}
-              className={cn(
-                "whitespace-nowrap shrink-0",
-                !dryRun && selected.size > 0 && "shadow-color-destructive"
-              )}
+              onClick={selectSafeOnly}
+              disabled={safeInFiltered.length === 0}
             >
-              <Wrench className="h-3.5 w-3.5" />
-              <span className="num-hero">
-                {nerdMode ? `Fix Selected (${selected.size})` : `Clean Selected (${selected.size})`}
-              </span>
+              Select Safe Only
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={selectAllShown}
+              disabled={filtered.length === 0}
+            >
+              Select All Shown
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={clearSelection}
+              disabled={selected.size === 0}
+            >
+              Clear
+            </Button>
+
+            <div className="ml-auto flex flex-wrap items-center gap-3">
+              <label className="flex shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap text-xs font-medium text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={dryRun}
+                  onChange={(e) => setDryRun(e.target.checked)}
+                  className="accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+                <span>{nerdMode ? "Dry-Run" : "Preview Only"}</span>
+              </label>
+
+              <Button
+                type="button"
+                variant={dryRun ? "secondary" : "destructive"}
+                size="sm"
+                onClick={() => {
+                  fixMutation.reset();
+                  setConfirmFixOpen(true);
+                }}
+                disabled={selected.size === 0 || fixMutation.isPending}
+                className={cn(
+                  "whitespace-nowrap shrink-0",
+                  !dryRun && selected.size > 0 && "shadow-color-destructive"
+                )}
+              >
+                <Wrench className="h-3.5 w-3.5" />
+                <span className="num-hero">
+                  {nerdMode ? `Fix Selected (${selected.size})` : `Clean Selected (${selected.size})`}
+                </span>
+              </Button>
+            </div>
           </div>
         </div>
-      </div>
+      </ScrollReveal>
 
       {fixReport && (
         <div
@@ -828,17 +867,17 @@ function RegistryCleanerTab({
               <div className="flex min-w-0 flex-1 items-start gap-3">
                 <input
                   type="checkbox"
-                  className="mt-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="mt-1.5 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   checked={isChecked}
                   onChange={() => toggleSelection(issue.id)}
                   aria-label={`Select issue ${issue.registry_path}`}
                 />
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-muted/60 text-muted-foreground">
                   <Icon className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide text-primary shadow-color-primary">
+                    <span className="shrink-0 whitespace-nowrap rounded-full border border-border/50 bg-muted/60 px-2.5 py-0.5 text-xs font-medium uppercase tracking-wide text-foreground/85">
                       {getIssueTypeLabel(issue.issue_type, nerdMode)}
                     </span>
                     <span
@@ -1465,7 +1504,8 @@ function RegistryExplorerTab({
 
   return (
     <div className="space-y-4">
-      <div className="frost-panel space-y-3 rounded-xl p-4">
+      <ScrollReveal delay={0}>
+        <div className="frost-panel space-y-3 rounded-xl p-4">
         <nav aria-label="Registry path breadcrumbs" className="flex flex-wrap items-center gap-1 text-xs">
           {breadcrumbs.map((segment, index) => (
             <div key={segment.path} className="flex items-center gap-1">
@@ -1550,6 +1590,7 @@ function RegistryExplorerTab({
           </div>
         </div>
       </div>
+      </ScrollReveal>
 
       {banner && (
         <div
@@ -1600,10 +1641,10 @@ function RegistryExplorerTab({
       )}
 
       <div className="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className="min-w-0 space-y-4 lg:col-span-4">
+        <ScrollReveal delay={0.04} className="min-w-0 space-y-4 lg:col-span-4">
           <div className="frost-panel space-y-4 rounded-xl p-4">
             <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-muted/60 text-muted-foreground">
                 <Database className="h-3.5 w-3.5" />
               </span>
               <span>{nerdMode ? "Registry Hives" : "Settings Areas"}</span>
@@ -1620,8 +1661,8 @@ function RegistryExplorerTab({
                     "shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                     nerdMode && "font-mono",
                     activeHive.toUpperCase() === hive.toUpperCase()
-                      ? "border-primary/40 bg-primary/15 text-primary shadow-color-primary"
-                      : "border-border/40 bg-background/60 text-muted-foreground hover:bg-primary/10 hover:text-primary"
+                      ? "border-primary/45 bg-primary/15 text-primary shadow-color-primary"
+                      : "border-border/40 bg-background/60 text-muted-foreground hover:border-primary/30 hover:text-foreground"
                   )}
                 >
                   {getHiveLabel(hive, nerdMode)}
@@ -1634,7 +1675,7 @@ function RegistryExplorerTab({
                 <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                   {nerdMode ? "Subkeys" : "Subfolders"}
                 </span>
-                <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs text-primary num-hero shadow-color-primary">
+                <span className="shrink-0 whitespace-nowrap rounded-full border border-border/50 bg-muted/60 px-2.5 py-0.5 text-xs text-foreground/85 num-hero">
                   {browse?.subkeys.length ?? 0}
                 </span>
               </div>
@@ -1718,7 +1759,7 @@ function RegistryExplorerTab({
                           className="w-full min-w-0 space-y-1.5 rounded-lg border border-border/30 bg-background/50 p-2.5 text-left transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-xs font-medium uppercase text-primary shadow-color-primary">
+                            <span className="shrink-0 whitespace-nowrap rounded-full border border-border/50 bg-muted/60 px-2 py-0.5 text-xs font-medium uppercase text-foreground/85">
                               {nerdMode
                                 ? hit.match_kind
                                 : SEARCH_MATCH_FRIENDLY_LABELS[hit.match_kind] ?? hit.match_kind}
@@ -1743,9 +1784,9 @@ function RegistryExplorerTab({
               </div>
             )}
           </div>
-        </div>
+        </ScrollReveal>
 
-        <div className="min-w-0 space-y-4 lg:col-span-8">
+        <ScrollReveal delay={0.08} className="min-w-0 space-y-4 lg:col-span-8">
           {isProtected && (
             <div
               className="frost-panel flex items-start gap-3 rounded-xl border-warning/50 bg-warning/10 p-4 text-xs shadow-color-warning"
@@ -1774,13 +1815,13 @@ function RegistryExplorerTab({
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div className="min-w-0 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-primary/25 bg-primary/10 text-primary shadow-color-primary">
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border/50 bg-muted/60 text-muted-foreground">
                     <KeyRound className="h-3.5 w-3.5" />
                   </span>
                   <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
                     {nerdMode ? "Registry Values" : "Setting Values"}
                   </span>
-                  <span className="shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-xs text-primary num-hero shadow-color-primary">
+                  <span className="shrink-0 whitespace-nowrap rounded-full border border-border/50 bg-muted/60 px-2.5 py-0.5 text-xs text-foreground/85 num-hero">
                     {browse?.values.length ?? 0}
                   </span>
                 </div>
@@ -1833,26 +1874,16 @@ function RegistryExplorerTab({
             )}
 
             {isError && (
-              <div className="frost-panel flex flex-col gap-3 rounded-lg border-destructive/40 bg-destructive/10 p-4 text-xs shadow-color-destructive">
+              <div className="frost-panel flex flex-col gap-2 rounded-lg border-destructive/40 bg-destructive/10 p-4 text-xs shadow-color-destructive">
                 <div className="flex items-center gap-2 text-destructive">
                   <AlertCircle className="h-4 w-4 shrink-0" />
                   <span className="min-w-0 break-all">{getErrorMessage(error)}</span>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Button type="button" size="sm" variant="outline" onClick={() => refetch()}>
-                    Retry
-                  </Button>
-                  {parentPath && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => onNavigate(parentPath)}
-                    >
-                      Go to Parent
-                    </Button>
-                  )}
-                </div>
+                <p className="text-muted-foreground">
+                  {nerdMode
+                    ? "Use Up Parent or Refresh in the toolbar above to navigate away or try again."
+                    : "Use Up One Level or Refresh in the toolbar above to go back or try again."}
+                </p>
               </div>
             )}
 
@@ -1885,7 +1916,7 @@ function RegistryExplorerTab({
                         <span
                           title={nerdMode ? undefined : entry.value_type}
                           className={cn(
-                            "shrink-0 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary shadow-color-primary",
+                            "shrink-0 whitespace-nowrap rounded-full border border-border/50 bg-muted/60 px-2 py-0.5 text-xs font-medium text-foreground/85",
                             nerdMode && "font-mono"
                           )}
                         >
@@ -1944,7 +1975,7 @@ function RegistryExplorerTab({
               </div>
             )}
           </div>
-        </div>
+        </ScrollReveal>
       </div>
 
       {(creatingValue || editingValue) && (
@@ -2087,10 +2118,10 @@ export function Registry() {
                 aria-selected={activeTab === "issues"}
                 onClick={() => switchTab("issues")}
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   activeTab === "issues"
-                    ? "bg-primary/15 text-primary shadow-color-primary"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "border-primary/40 bg-primary/15 text-primary shadow-color-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
                 )}
               >
                 <Play className="h-3.5 w-3.5" />
@@ -2102,10 +2133,10 @@ export function Registry() {
                 aria-selected={activeTab === "editor"}
                 onClick={() => switchTab("editor")}
                 className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   activeTab === "editor"
-                    ? "bg-primary/15 text-primary shadow-color-primary"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "border-primary/40 bg-primary/15 text-primary shadow-color-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
                 )}
               >
                 <BookMarked className="h-3.5 w-3.5" />

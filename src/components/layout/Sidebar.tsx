@@ -65,6 +65,7 @@ function getInitialDarkMode(): boolean {
 
 export function Sidebar() {
   const [isDark, setIsDark] = useState<boolean>(getInitialDarkMode);
+  const [iconError, setIconError] = useState(false);
   const { nerdMode } = useNerdMode();
 
   useEffect(() => {
@@ -79,20 +80,51 @@ export function Sidebar() {
   }, [isDark]);
 
   return (
-    <aside className="glass-strong flex h-full w-64 shrink-0 flex-col border-r border-border/20 py-4">
+    <aside className="glass-strong flex h-full w-64 shrink-0 flex-col border-r border-border/40 py-4">
       <div className="mb-5 flex items-center gap-2.5 px-5">
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary shadow-color-primary">
-          <ShieldCheck className="h-5 w-5 shrink-0" />
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-primary/25 bg-card/85 shadow-frost-sm">
+          {!iconError ? (
+            <img
+              src="/sentinel-icon.png"
+              alt="Sentinel"
+              width={32}
+              height={32}
+              onError={() => setIconError(true)}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              className="h-4 w-4 text-primary"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M12 2.5 19.5 5.8v5.7c0 4.8-3.2 9-7.5 10-4.3-1-7.5-5.2-7.5-10V5.8L12 2.5Z" />
+              <path d="m9.5 12.2 1.8 1.8 3.7-4" />
+            </svg>
+          )}
         </div>
         <div className="min-w-0">
-          <p className="text-sm font-semibold leading-none tracking-tight">Sentinel</p>
+          <p
+            translate="no"
+            className="font-display text-sm font-semibold leading-none tracking-tight text-foreground"
+          >
+            Sentinel
+          </p>
           <p className="mt-1 text-xs font-normal leading-none text-muted-foreground">
             Windows System Utility
           </p>
         </div>
       </div>
 
-      <nav className="no-scrollbar flex-1 space-y-5 overflow-y-auto px-3">
+      <nav
+        aria-label="Primary navigation"
+        className="no-scrollbar flex-1 space-y-5 overflow-y-auto px-3"
+      >
         {NAV_GROUPS.map((group) => (
           <div key={group.title}>
             <p className="mb-1.5 px-2.5 text-xs font-medium text-muted-foreground">
@@ -106,15 +138,15 @@ export function Sidebar() {
                     end={item.path === "/"}
                     className={({ isActive }) =>
                       cn(
-                        "flex items-center gap-3 whitespace-nowrap rounded-lg px-2.5 py-2 text-sm transition-[background-color,color,box-shadow] duration-150",
+                        "flex items-center gap-3 whitespace-nowrap rounded-lg border px-2.5 py-2 text-sm transition-[background-color,color,border-color,box-shadow] duration-150",
                         FOCUS_RING_CLASS,
                         isActive
-                          ? "bg-primary/15 font-medium text-primary shadow-color-primary"
-                          : "font-normal text-foreground/80 hover:bg-secondary/75 hover:text-foreground"
+                          ? "border-primary/25 bg-primary/[0.12] font-medium text-primary shadow-frost-sm"
+                          : "border-transparent font-normal text-foreground/80 hover:bg-secondary/75 hover:text-foreground"
                       )
                     }
                   >
-                    <item.icon className="h-4 w-4 shrink-0" />
+                    <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span className="truncate">
                       {nerdMode ? item.label : (item.simpleLabel ?? item.label)}
                     </span>
@@ -128,30 +160,31 @@ export function Sidebar() {
 
       <div className="mt-auto space-y-2 px-3 pt-3">
         <NerdModeToggle className="w-full justify-between px-2.5 py-2" />
-        <NavLink
-          to="/safety"
-          className={cn(
-            "flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg bg-secondary/45 px-2.5 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary/80 hover:text-foreground",
-            FOCUS_RING_CLASS
-          )}
+        <div
+          aria-label="Safety Guardrails Active"
+          className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-border/45 bg-secondary/40 px-2.5 py-2 text-xs font-medium text-muted-foreground"
         >
-          <Lock className="h-3.5 w-3.5 shrink-0 text-success" />
+          <span
+            aria-hidden="true"
+            className="h-2 w-2 shrink-0 rounded-full bg-success"
+          />
+          <Lock className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
           <span className="truncate">Safety Guardrails Active</span>
-        </NavLink>
+        </div>
         <button
           type="button"
           onClick={() => setIsDark((prev) => !prev)}
           aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
           className={cn(
-            "flex w-full shrink-0 items-center justify-between whitespace-nowrap rounded-lg bg-secondary/45 px-2.5 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-secondary/80 hover:text-foreground",
+            "flex w-full shrink-0 items-center justify-between whitespace-nowrap rounded-lg border border-border/45 bg-secondary/45 px-2.5 py-2 text-xs font-medium text-muted-foreground transition-[background-color,color,border-color] duration-150 hover:border-primary/25 hover:bg-secondary/80 hover:text-foreground",
             FOCUS_RING_CLASS
           )}
         >
           <span className="flex items-center gap-2 whitespace-nowrap">
             {isDark ? (
-              <Moon className="h-3.5 w-3.5 shrink-0" />
+              <Moon className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
             ) : (
-              <Sun className="h-3.5 w-3.5 shrink-0" />
+              <Sun className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
             )}
             <span>{isDark ? "Dark Theme" : "Light Theme"}</span>
           </span>

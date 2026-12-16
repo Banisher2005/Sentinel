@@ -22,6 +22,11 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { CodeMark, FadeGroup, ScrollGlassHeader } from "@/components/ui/code-mark";
+import {
+  AnimatedCounter,
+  ScrollReveal,
+  SpotlightBentoCard,
+} from "@/components/ui/motion-primitives";
 import { AdvancedUninstallDialog } from "@/components/AdvancedUninstallDialog";
 import { NerdModeToggle } from "@/components/ui/nerd-toggle";
 import { useNerdMode } from "@/lib/nerd-mode";
@@ -52,7 +57,7 @@ const SOURCE_LABELS_SIMPLE: Record<CanonicalSource, string> = {
 };
 
 const SOURCE_BADGE_CLASS =
-  "bg-primary/12 text-primary shadow-color-primary";
+  "border border-primary/20 bg-primary/10 text-primary";
 
 function normalizeSource(source: string): string {
   return source.trim().toLowerCase();
@@ -137,10 +142,10 @@ function ActionButton({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-40",
+        "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-40",
         destructive
-          ? "bg-destructive/12 text-destructive shadow-color-destructive hover:bg-destructive hover:text-destructive-foreground"
-          : "bg-secondary/80 text-foreground hover:bg-primary/15 hover:text-primary"
+          ? "border-destructive/25 bg-destructive/12 text-destructive shadow-color-destructive hover:bg-destructive hover:text-destructive-foreground"
+          : "border-border/50 bg-secondary/75 text-foreground hover:border-primary/35 hover:bg-primary/12 hover:text-primary"
       )}
     >
       <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -181,10 +186,10 @@ function AppRow({ app, nerdMode }: { app: InstalledApp; nerdMode: boolean }) {
 
   return (
     <>
-      <Card className="frost-panel">
+      <Card className="frost-panel transition-colors hover:border-primary/30">
         <CardContent className="flex min-w-0 flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex min-w-0 flex-1 items-start gap-3">
-            <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
+            <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
               <AppWindow className="h-5 w-5" />
             </div>
             <div className="min-w-0 flex-1 space-y-1.5">
@@ -309,6 +314,18 @@ function AppRow({ app, nerdMode }: { app: InstalledApp; nerdMode: boolean }) {
             )}
 
             <ActionButton
+              icon={FolderOpen}
+              label="Open Folder"
+              title={
+                targetPath
+                  ? "Open folder in Windows Explorer"
+                  : "No install or executable folder available"
+              }
+              disabled={pendingAction !== null || !targetPath}
+              onClick={() => run("folder", () => commands.openAppFolder(app.id))}
+            />
+
+            <ActionButton
               icon={Play}
               label="Launch"
               disabled={pendingAction !== null}
@@ -323,21 +340,6 @@ function AppRow({ app, nerdMode }: { app: InstalledApp; nerdMode: boolean }) {
                 onClick={() => run("modify", () => commands.modifyApp(app.id))}
               />
             )}
-
-            <button
-              type="button"
-              aria-label="Open folder in Windows Explorer"
-              title={
-                targetPath
-                  ? "Open folder in Windows Explorer"
-                  : "No install or executable folder available"
-              }
-              disabled={pendingAction !== null || !targetPath}
-              onClick={() => run("folder", () => commands.openAppFolder(app.id))}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-secondary/80 text-xs text-foreground transition-colors hover:bg-primary/15 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <FolderOpen className="h-3.5 w-3.5" />
-            </button>
 
             <ActionButton
               icon={Trash2}
@@ -542,12 +544,13 @@ export function InstalledApps() {
           <>
             <NerdModeToggle />
             <Button
+              size="sm"
               onClick={() => scanMutation.mutate()}
               disabled={scanMutation.isPending}
-              className="whitespace-nowrap shrink-0 shadow-color-primary"
+              className="shrink-0 whitespace-nowrap shadow-color-primary focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <RefreshCw className={`h-4 w-4 ${scanMutation.isPending ? "animate-spin" : ""}`} />
-              {scanMutation.isPending ? "Scanning…" : "Scan"}
+              <RefreshCw className={`h-3.5 w-3.5 ${scanMutation.isPending ? "animate-spin" : ""}`} />
+              {scanMutation.isPending ? "Scanning…" : "Scan Apps"}
             </Button>
           </>
         }
@@ -555,167 +558,182 @@ export function InstalledApps() {
 
       <FadeGroup className="space-y-5">
         {/* Discovery Summary Strip */}
-        <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Card className="frost-panel">
-            <CardContent className="flex min-w-0 items-center justify-between gap-3 p-4">
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-muted-foreground">Total Discovered</p>
-                <p className="num-hero mt-1 text-2xl text-foreground">{summary.total}</p>
-                <p className="num-hero text-xs font-normal text-muted-foreground">
-                  {filtered.length} currently shown
-                </p>
-              </div>
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
-                <Layers className="h-4 w-4" />
-              </div>
-            </CardContent>
-          </Card>
+        <ScrollReveal delay={0}>
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <SpotlightBentoCard delay={0}>
+              <CardContent className="flex min-w-0 items-center justify-between gap-3 p-4">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-muted-foreground">Total Discovered</p>
+                  <AnimatedCounter
+                    value={summary.total}
+                    className="num-hero mt-1 block text-2xl text-foreground"
+                  />
+                  <p className="num-hero text-xs font-normal text-muted-foreground">
+                    {filtered.length} currently shown
+                  </p>
+                </div>
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
+                  <Layers className="h-4 w-4" />
+                </div>
+              </CardContent>
+            </SpotlightBentoCard>
 
-          <Card className="frost-panel">
-            <CardContent className="flex min-w-0 items-center justify-between gap-3 p-4">
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-muted-foreground">Total Known Size</p>
-                <p className="num-hero mt-1 text-2xl text-foreground">
-                  {formatBytes(summary.totalSizeBytes)}
-                </p>
-                <p className="num-hero text-xs font-normal text-muted-foreground">
-                  {summary.sizedCount} of {summary.total} reporting size
-                </p>
-              </div>
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
-                <HardDrive className="h-4 w-4" />
-              </div>
-            </CardContent>
-          </Card>
+            <SpotlightBentoCard delay={0.05}>
+              <CardContent className="flex min-w-0 items-center justify-between gap-3 p-4">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-muted-foreground">Total Known Size</p>
+                  <AnimatedCounter
+                    value={summary.totalSizeBytes}
+                    format={formatBytes}
+                    className="num-hero mt-1 block text-2xl text-foreground"
+                  />
+                  <p className="num-hero text-xs font-normal text-muted-foreground">
+                    {summary.sizedCount} of {summary.total} reporting size
+                  </p>
+                </div>
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
+                  <HardDrive className="h-4 w-4" />
+                </div>
+              </CardContent>
+            </SpotlightBentoCard>
 
-          <Card className="frost-panel">
-            <CardContent className="flex min-w-0 items-center justify-between gap-3 p-4">
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-muted-foreground">
-                  {nerdMode ? "Hidden / System" : "Hidden Windows Parts"}
-                </p>
-                <p className="num-hero mt-1 text-2xl text-foreground">{summary.systemCount}</p>
-                <p className="text-xs font-normal text-muted-foreground">
-                  {showSystemComponents ? "Included in list" : "Filtered by default"}
-                </p>
-              </div>
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
-                <EyeOff className="h-4 w-4" />
-              </div>
-            </CardContent>
-          </Card>
+            <SpotlightBentoCard delay={0.1}>
+              <CardContent className="flex min-w-0 items-center justify-between gap-3 p-4">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    {nerdMode ? "Hidden / System" : "Hidden Windows Parts"}
+                  </p>
+                  <AnimatedCounter
+                    value={summary.systemCount}
+                    className="num-hero mt-1 block text-2xl text-foreground"
+                  />
+                  <p className="text-xs font-normal text-muted-foreground">
+                    {showSystemComponents ? "Included in list" : "Filtered by default"}
+                  </p>
+                </div>
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
+                  <EyeOff className="h-4 w-4" />
+                </div>
+              </CardContent>
+            </SpotlightBentoCard>
 
-          <Card className="frost-panel">
-            <CardContent className="flex min-w-0 items-center justify-between gap-3 p-4">
-              <div className="min-w-0">
-                <p className="text-xs font-medium text-muted-foreground">
-                  {nerdMode ? "Store / WinGet / Portable" : "Store / App Installer / Portable"}
-                </p>
-                <p className="num-hero mt-1 text-2xl text-foreground">
-                  {summary.storeCount + summary.wingetCount + summary.portableCount}
-                </p>
-                <p className="num-hero truncate text-xs font-normal text-muted-foreground">
-                  {nerdMode
-                    ? `Store ${summary.storeCount} · WinGet ${summary.wingetCount} · Portable ${summary.portableCount}`
-                    : `Microsoft Store ${summary.storeCount} · App Installer ${summary.wingetCount} · Portable ${summary.portableCount}`}
-                </p>
-              </div>
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary shadow-color-primary">
-                <Package className="h-4 w-4" />
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+            <SpotlightBentoCard delay={0.15}>
+              <CardContent className="flex min-w-0 items-center justify-between gap-3 p-4">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    {nerdMode ? "Store / WinGet / Portable" : "Store / App Installer / Portable"}
+                  </p>
+                  <AnimatedCounter
+                    value={summary.storeCount + summary.wingetCount + summary.portableCount}
+                    className="num-hero mt-1 block text-2xl text-foreground"
+                  />
+                  <p className="num-hero truncate text-xs font-normal text-muted-foreground">
+                    {nerdMode
+                      ? `Store ${summary.storeCount} · WinGet ${summary.wingetCount} · Portable ${summary.portableCount}`
+                      : `Microsoft Store ${summary.storeCount} · App Installer ${summary.wingetCount} · Portable ${summary.portableCount}`}
+                  </p>
+                </div>
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
+                  <Package className="h-4 w-4" />
+                </div>
+              </CardContent>
+            </SpotlightBentoCard>
+          </div>
+        </ScrollReveal>
 
         {/* Source Filter Pills */}
-        <div
-          role="group"
-          aria-label="Filter apps by discovery source"
-          className="flex min-w-0 flex-wrap items-center gap-2"
-        >
-          {SOURCE_KEYS.map((key) => {
-            const active = sourceFilter === key;
-            const label = getSourceFilterLabel(key, nerdMode);
-            return (
-              <button
-                key={key}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setSourceFilter(key)}
-                className={cn(
-                  "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-                  active
-                    ? "bg-primary text-primary-foreground shadow-color-primary"
-                    : "bg-primary/10 text-primary hover:bg-primary/18"
-                )}
-              >
-                <span>{label}</span>
-                <span
+        <ScrollReveal delay={0.05}>
+          <div
+            role="group"
+            aria-label="Filter apps by discovery source"
+            className="flex min-w-0 flex-wrap items-center gap-2"
+          >
+            {SOURCE_KEYS.map((key) => {
+              const active = sourceFilter === key;
+              const label = getSourceFilterLabel(key, nerdMode);
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setSourceFilter(key)}
                   className={cn(
-                    "num-hero rounded-full px-1.5 py-0.5 text-xs leading-none",
+                    "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                     active
-                      ? "bg-primary-foreground/20 text-primary-foreground"
-                      : "bg-primary/15 text-primary"
+                      ? "border-primary bg-primary text-primary-foreground shadow-color-primary"
+                      : "border-border/60 bg-card/60 text-foreground/85 hover:border-primary/35 hover:bg-primary/10 hover:text-foreground"
                   )}
                 >
-                  {sourceCounts[key]}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <span>{label}</span>
+                  <span
+                    className={cn(
+                      "num-hero rounded-full px-1.5 py-0.5 text-xs leading-none",
+                      active
+                        ? "bg-primary-foreground/20 text-primary-foreground"
+                        : "bg-primary/12 text-primary"
+                    )}
+                  >
+                    {sourceCounts[key]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </ScrollReveal>
 
         {/* Search, Sort & Hidden Toggle */}
-        <div className="frost-panel flex min-w-0 flex-col gap-3 rounded-xl p-3 sm:flex-row sm:flex-wrap sm:items-center">
-          <div className="relative min-w-0 flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              aria-label="Search installed apps"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by name, publisher, or install path…"
-              className="w-full min-w-0 rounded-lg bg-background/70 py-2 pl-9 pr-8 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            {query && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => setQuery("")}
-                className="absolute right-2.5 top-1/2 shrink-0 -translate-y-1/2 whitespace-nowrap rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        <ScrollReveal delay={0.1}>
+          <div className="frost-panel flex min-w-0 flex-col gap-3 rounded-xl p-3 sm:flex-row sm:flex-wrap sm:items-center">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                aria-label="Search installed apps"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search by name, publisher, or install path…"
+                className="w-full min-w-0 rounded-lg border border-input/70 bg-background/70 py-2 pl-9 pr-8 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              {query && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setQuery("")}
+                  className="absolute right-2.5 top-1/2 shrink-0 -translate-y-1/2 whitespace-nowrap rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <ArrowUpDown className="h-4 w-4 shrink-0 text-primary" />
+              <select
+                aria-label="Sort apps by"
+                value={sortKey}
+                onChange={(e) => setSortKey(e.target.value as SortKey)}
+                className="rounded-lg border border-input/70 bg-background/70 px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-          </div>
+                <option value="name">Name</option>
+                <option value="install_size_bytes">Size</option>
+                <option value="publisher">Publisher</option>
+                <option value="install_date">Install Date</option>
+                <option value="source">Source</option>
+              </select>
+            </div>
 
-          <div className="flex shrink-0 items-center gap-2">
-            <ArrowUpDown className="h-4 w-4 shrink-0 text-primary" />
-            <select
-              aria-label="Sort apps by"
-              value={sortKey}
-              onChange={(e) => setSortKey(e.target.value as SortKey)}
-              className="rounded-lg bg-background/70 px-3 py-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="name">Name</option>
-              <option value="install_size_bytes">Size</option>
-              <option value="publisher">Publisher</option>
-              <option value="install_date">Install Date</option>
-              <option value="source">Source</option>
-            </select>
+            <label className="flex shrink-0 cursor-pointer items-center gap-2 text-xs font-medium text-muted-foreground">
+              <input
+                type="checkbox"
+                checked={showSystemComponents}
+                onChange={(e) => setShowSystemComponents(e.target.checked)}
+                className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              <span>
+                {nerdMode ? "Show hidden / system components" : "Show hidden Windows parts"}
+              </span>
+            </label>
           </div>
-
-          <label className="flex shrink-0 cursor-pointer items-center gap-2 text-xs font-medium text-muted-foreground">
-            <input
-              type="checkbox"
-              checked={showSystemComponents}
-              onChange={(e) => setShowSystemComponents(e.target.checked)}
-              className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-            <span>
-              {nerdMode ? "Show hidden / system components" : "Show hidden Windows parts"}
-            </span>
-          </label>
-        </div>
+        </ScrollReveal>
 
         {isLoading && (
           <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
@@ -748,7 +766,8 @@ export function InstalledApps() {
         {!isLoading && apps.length === 0 && !scanMutation.isPending && (
           <Card className="frost-panel">
             <CardContent className="py-10 text-center text-sm text-muted-foreground">
-              No data yet. Click <span className="font-medium text-foreground">Scan</span> to discover{" "}
+              No data yet. Click <span className="font-medium text-foreground">Scan Apps</span> in
+              the header to discover{" "}
               {nerdMode
                 ? "installed programs across Registry, MSI, Store, WinGet, and Portable locations."
                 : "installed apps across standard installers, Microsoft Store, App Installer, and portable folders."}
@@ -764,7 +783,7 @@ export function InstalledApps() {
                 <Button
                   variant="outline"
                   size="sm"
-                  className="whitespace-nowrap shrink-0"
+                  className="shrink-0 whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => {
                     setQuery("");
                     setSourceFilter("all");
@@ -778,11 +797,13 @@ export function InstalledApps() {
           </Card>
         )}
 
-        <div className="min-w-0 space-y-2.5">
-          {filtered.map((app) => (
-            <AppRow key={app.id} app={app} nerdMode={nerdMode} />
-          ))}
-        </div>
+        <ScrollReveal delay={0.12}>
+          <div className="min-w-0 space-y-2.5">
+            {filtered.map((app) => (
+              <AppRow key={app.id} app={app} nerdMode={nerdMode} />
+            ))}
+          </div>
+        </ScrollReveal>
       </FadeGroup>
     </div>
   );

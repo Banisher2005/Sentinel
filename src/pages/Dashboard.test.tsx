@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Dashboard } from "@/pages/Dashboard";
+import { setNerdMode } from "@/lib/nerd-mode";
 import { commands } from "@/lib/tauri";
 import type { DashboardSummary } from "@/types/system";
 
@@ -96,6 +97,7 @@ function makeSummary(overrides?: Partial<DashboardSummary>): DashboardSummary {
 describe("Dashboard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    setNerdMode(false);
   });
 
   it("renders loading state while fetching telemetry", () => {
@@ -157,7 +159,7 @@ describe("Dashboard", () => {
     expect(screen.getByText("2.0 GB reclaimable")).toBeInTheDocument();
   });
 
-  it("applies Frost Atlas design system rules, preview visual, and unified cobalt hue", async () => {
+  it("applies Obsidian + Restrained Amber design rules, single-button discipline, and preview visual", async () => {
     mockGetDashboardSummary.mockResolvedValue(
       makeSummary({
         leftover_item_count: 0,
@@ -171,17 +173,24 @@ describe("Dashboard", () => {
     await screen.findByText("WORKSTATION-01");
 
     // Sentinel preview SVG visual
-    const previewImg = screen.getByAltText("Sentinel Frost Atlas system preview");
+    const previewImg = screen.getByAltText("Sentinel system preview");
     expect(previewImg).toHaveAttribute("src", "/sentinel-preview.svg");
 
-    // Urgent actionable copy & Protect system first CTA
+    // Purely informative telemetry banner without duplicate /safety CTA button
     expect(
       screen.getByText(/System clear — Protect system first with restore checkpoints/i)
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Protect system first" }));
-    expect(screen.getByTestId("location")).toHaveTextContent("/safety");
+    expect(screen.queryByRole("button", { name: "Protect system first" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Safety Center" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open Explorer" })).not.toBeInTheDocument();
 
-    // ScoreRing uses unified cobalt primary hue (no gradients)
+    // Strictly ONE Refresh button on the entire Dashboard (in ScrollGlassHeader)
+    const refreshButtons = screen.getAllByRole("button", { name: "Refresh" });
+    expect(refreshButtons).toHaveLength(1);
+    fireEvent.click(refreshButtons[0]);
+    await waitFor(() => expect(mockGetDashboardSummary).toHaveBeenCalledTimes(2));
+
+    // ScoreRing uses unified primary amber hue (no gradients)
     const ringCircles = container.querySelectorAll("svg circle");
     expect(ringCircles[1]).toHaveAttribute("stroke", "hsl(var(--primary))");
     expect(container.querySelector("linearGradient, radialGradient")).toBeNull();
@@ -202,11 +211,18 @@ describe("Dashboard", () => {
       expect(button.className).toContain("focus-visible:ring-ring");
     }
 
+    // NerdModeToggle reveals kernel version and swap telemetry
+    fireEvent.click(screen.getByRole("switch", { name: /For Nerds/i }));
+    expect(screen.getByText("10.0.22631")).toHaveClass("code-mark");
+    expect(screen.getByText(/swap 512\.0 MB/i)).toBeInTheDocument();
+
     // No thin small text, gradients, or horizontal overflow tables
-    expect(container.innerHTML).not.toMatch(/text-\[10px\]|text-\[11px\]|font-light|bg-gradient-|overflow-x-auto/);
+    expect(container.innerHTML).not.toMatch(
+      /text-\[10px\]|text-\[11px\]|font-light|bg-gradient-|overflow-x-auto/
+    );
   });
 
-  it("navigates via quick actions, inventory cards, and disk Explorer buttons", async () => {
+  it("navigates via the single Explore & Clean action, inventory Bento cards, and disk Explorer buttons", async () => {
     mockGetDashboardSummary.mockResolvedValue(makeSummary());
     renderDashboard();
 
@@ -216,17 +232,11 @@ describe("Dashboard", () => {
     expect(screen.getByText("Reclaim now")).toBeInTheDocument();
     expect(screen.getByText("Action required")).toBeInTheDocument();
 
-    // Quick actions
-    fireEvent.click(screen.getByRole("button", { name: "Scan Disk Cleanup" }));
+    // Single header quick action
+    fireEvent.click(screen.getByRole("button", { name: "Explore & Clean" }));
     expect(screen.getByTestId("location")).toHaveTextContent("/explorer?tab=cleanup");
 
-    fireEvent.click(screen.getByRole("button", { name: "Open Explorer" }));
-    expect(screen.getByTestId("location")).toHaveTextContent("/explorer");
-
-    fireEvent.click(screen.getByRole("button", { name: "Safety Center" }));
-    expect(screen.getByTestId("location")).toHaveTextContent("/safety");
-
-    // Inventory cards
+    // Inventory cards (each destination appears once)
     fireEvent.click(screen.getByRole("button", { name: /Installed Programs/i }));
     expect(screen.getByTestId("location")).toHaveTextContent("/apps");
 

@@ -188,7 +188,7 @@ describe("SafetyLogs", () => {
     expect(codeMarks).toContain("C:\\ProgramData\\OldApp\\cache.bin");
   });
 
-  it("enforces Frost Atlas responsive layout, hero zero KPIs, and single-line controls in both modes", async () => {
+  it("enforces Obsidian + Restrained Amber responsive layout, single-button discipline, hero zero KPIs, and single-line controls in both modes", async () => {
     mockGetRestorePoints.mockResolvedValue([]);
     mockListRegistryBackups.mockResolvedValue([]);
     mockGetActionLogs.mockResolvedValue([]);
@@ -197,7 +197,11 @@ describe("SafetyLogs", () => {
 
     await screen.findByText("Backups & Safety");
 
-    // ScrollGlassHeader urgent copy & cobalt tag pill (Simple Mode)
+    // Strictly ONE Refresh button in header and ONE Create Restore Point button
+    expect(screen.getAllByRole("button", { name: "Refresh" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Create Restore Point" })).toHaveLength(1);
+
+    // ScrollGlassHeader urgent copy & tag pill (Simple Mode)
     expect(screen.getByText("Protected")).toBeInTheDocument();
     expect(
       screen.getByText(/Protect your PC first — Create a restore point/i)
